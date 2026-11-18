@@ -3016,7 +3016,10 @@ _LOG_NOISE = re.compile(
     r"|^W0000 |^I0000 "                    # mediapipe/TF glog lines
     r"|huggingface_hub.*symlinks|To support symlinks on Windows|^warnings\.warn\("
     r"|unauthenticated requests to the HF Hub"
-    r"|Ultralytics Settings|yolo settings")
+    r"|Ultralytics Settings|yolo settings"
+    # ffmpeg fetching a segmented (HLS) source prints one line per request and
+    # per connection; keep it out of the job log and server stdout.
+    r"|^\[(?:hls|tcp|tls|https?|AVIOContext) @ 0x[0-9a-f]+\] ")
 
 
 def _is_log_noise(line):
