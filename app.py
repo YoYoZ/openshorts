@@ -433,7 +433,7 @@ async def reserve_process_minutes(request, url, input_path, job_id, max_minutes=
 
     # Per-user simultaneous job cap.
     limit = _cloud_config.PLAN_JOB_LIMIT.get(user.plan, 2)
-    active = sum(1 for j in jobs.values()
+    active = sum(1 for j in list(jobs.values())
                  if j.get('user_id') == user.id and j.get('status') in ('queued', 'processing'))
     if active >= limit:
         raise HTTPException(status_code=429,
