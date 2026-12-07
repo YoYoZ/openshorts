@@ -5,6 +5,7 @@ const noop = () => {};
 const EMPTY_WORKSPACE = { time: 0, timeRef: { current: 0 }, setTime: noop, subscribe: () => noop() };
 
 export function WorkspaceProvider({ jobId, clipIndex, children, onDirtyChange }) {
+    const [timelineDock, setTimelineDock] = useState(null);
     const [dirty, setDirtyState] = useState(false);
     const onDirtyRef = useRef(onDirtyChange);
     onDirtyRef.current = onDirtyChange;
@@ -63,7 +64,7 @@ export function WorkspaceProvider({ jobId, clipIndex, children, onDirtyChange })
     }, []);
 
     return (
-        <WorkspaceContext.Provider value={{ time, timeRef, setTime, subscribe, dirty, setDirty }}>
+        <WorkspaceContext.Provider value={{ time, timeRef, setTime, subscribe, dirty, setDirty, timelineDock, setTimelineDock }}>
             {children}
         </WorkspaceContext.Provider>
     );
@@ -72,6 +73,11 @@ export function WorkspaceProvider({ jobId, clipIndex, children, onDirtyChange })
 // eslint-disable-next-line react-refresh/only-export-components -- the hook belongs with its provider
 export function useWorkspace() {
     return useContext(WorkspaceContext) || EMPTY_WORKSPACE;
+}
+
+// eslint-disable-next-line react-refresh/only-export-components -- shared shell slot
+export function useWorkspaceTimelineDock() {
+    return useContext(WorkspaceContext)?.timelineDock || null;
 }
 
 // eslint-disable-next-line react-refresh/only-export-components -- the hook belongs with its provider

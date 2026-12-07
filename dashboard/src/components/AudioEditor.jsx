@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Loader2, Plus, Trash2, ArrowUp, ArrowDown, Wand2, Play, AlertTriangle, Check } from 'lucide-react';
 import { getApiUrl } from '../config';
 import { apiFetch } from '../lib/api';
 import { SliderField, ToggleChip } from './TypographyControls';
 import IconButton from './IconButton';
 import BusyButton from './BusyButton';
-import { useWorkspace, useWorkspaceDirty } from '../lib/workspace';
+import { useWorkspace, useWorkspaceDirty, useWorkspaceTimelineDock } from '../lib/workspace';
 
 // Workspace "Audio" tab: find clipping, build an effect chain from built-in
 // effects and the VST3/AU plugins installed here (audio_fx.py), listen A/B,
@@ -141,6 +142,7 @@ function BuiltinParams({ step, spec, onParams }) {
 
 export default function AudioEditor({ jobId, clipIndex, onApplied, shell = false }) {
     const workspace = useWorkspace();
+    const timelineDock = useWorkspaceTimelineDock();
     const alive = useRef(true);
     const applyLock = useRef(false);
     const [rendering, setRendering] = useState(false);
@@ -292,8 +294,10 @@ export default function AudioEditor({ jobId, clipIndex, onApplied, shell = false
                             <Stats title="now" a={a} />
                             {preview && <Stats title={previewStale ? 'after (old chain)' : 'after the chain'} a={preview.analysis} />}
                         </div>
-                        <ClipStrip duration={a.duration} before={a.regions} after={preview?.analysis?.regions}
-                            onSeek={seek} time={time} />
+                        {(() => {
+                            const strip = <div className="p-3"><ClipStrip duration={a.duration} before={a.regions} after={preview?.analysis?.regions} onSeek={seek} time={time} /></div>;
+                            return shell && timelineDock ? createPortal(strip, timelineDock) : strip;
+                        })()}
                         {a.clipping && !chain.length && (
                             <div className="rounded-input border border-warn/40 bg-warn/5 p-3 text-sm text-ink2 space-y-2">
                                 <p className="flex items-center gap-2"><AlertTriangle size={14} className="text-warn" /> This clip clips: the loud parts are flattened and sound distorted.</p>

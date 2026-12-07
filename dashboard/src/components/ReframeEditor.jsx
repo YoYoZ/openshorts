@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Loader2, Crosshair, RotateCcw, AlertCircle, Play, Pause, Scissors, Merge, ListTree, Wand2, Square } from 'lucide-react';
 import IconButton from './IconButton';
 import BusyButton from './BusyButton';
+import { useWorkspaceTimelineDock } from '../lib/workspace';
 import { getApiUrl } from '../config';
 import { apiJson } from '../lib/api';
 import { useWorkspace, useWorkspaceDirty } from '../lib/workspace';
@@ -114,6 +116,7 @@ function drawOutput(ctx, v, W, H, mode, value, zone, geo) {
 }
 
 export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, onReframed, inline = false, shell = false }) {
+    const timelineDock = useWorkspaceTimelineDock();
     const { timeRef, setTime } = useWorkspace();
     const { setPart } = useClipDraft();
     const [loading, setLoading] = useState(true);
@@ -527,14 +530,17 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
                             </div>
                         </div>
 
-                        <div className="px-4 pb-3">
+                        {(() => {
+                            const timeline = <div className="px-3 py-2">
                             <Timeline zones={zones} cuts={cuts} duration={duration} overrides={overrides} t={t}
                                 sentenceCuts={data.sentence_cuts || []}
                                 onSeek={(tt) => { if (videoRef.current && !videoRef.current.paused) togglePlay(); seek(tt); }}
                                 onMove={moveCut} selected={selCut} onSelect={setSelCut}
                                 onRemove={mergeAt} />
                             <button type="button" className="btn-quiet btn-sm mt-1" onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }))}>? shortcuts</button>
-                        </div>
+                            </div>;
+                            return shell && timelineDock ? createPortal(timeline, timelineDock) : timeline;
+                        })()}
                     </>
                 )}
 

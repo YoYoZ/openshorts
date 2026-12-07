@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useReducer, useRef, useCallback, useMemo, useDeferredValue } from 'react';
+import { createPortal } from 'react-dom';
 import { useClipDraft } from '../lib/clipDraft';
 import {
     X, Loader2, Plus, Trash2, ChevronUp, ChevronDown, Scissors,
@@ -10,7 +11,7 @@ import IconButton from './IconButton';
 import BusyButton from './BusyButton';
 import { apiFetch, apiJson, QuotaError, openQuotaWall } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
-import { useWorkspace, useWorkspaceDirty } from '../lib/workspace';
+import { useWorkspace, useWorkspaceDirty, useWorkspaceTimelineDock } from '../lib/workspace';
 import { WORKSPACE_TRANSPORT_KEYS, EDITOR_NUDGE_KEYS, EDITOR_SPLIT_KEY, EDITOR_DELETE_KEYS, EDITOR_HISTORY_KEY, EDITOR_SOURCE_KEYS } from '../lib/workspaceKeys';
 
 // Full-screen clip editor: shows WHICH source segments a clip was cut from,
@@ -137,6 +138,7 @@ function editorReducer(state, action) {
 }
 
 export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRerendered, onCreated, inline = false, shell = false }) {
+    const timelineDock = useWorkspaceTimelineDock();
     const { setPart } = useClipDraft();
     const { timeRef, setTime } = useWorkspace();
     const { refreshMe } = useAuth();
@@ -1443,7 +1445,8 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
                     height-bound video, and that width is worth more to the source.
                     With the source away it takes everything, which is what gives
                     the clip track its full precision back. */}
-                {!shell && <div className={`flex flex-col min-h-0 gap-2 xl:order-first ${sourceOpen ? 'xl:w-[26rem] 2xl:w-[30rem] xl:shrink-0' : 'flex-1'}`}>
+                {(!shell || timelineDock) && (() => {
+                  const program = <div className={`flex flex-col min-h-0 gap-2 ${shell ? 'w-full p-3' : `xl:order-first ${sourceOpen ? 'xl:w-[26rem] 2xl:w-[30rem] xl:shrink-0' : 'flex-1'}`}`}>
                     <div className="flex items-center justify-between gap-2 shrink-0">
                         <p className="eyebrow">Program</p>
                         {dirty && (
@@ -1454,7 +1457,7 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
                             </span>
                         )}
                     </div>
-                    <div className="flex-1 min-h-0 flex items-center justify-center">
+                    {!shell && <div className="flex-1 min-h-0 flex items-center justify-center">
                         <div className="h-full max-h-full aspect-[9/16] bg-black rounded-card border border-rule overflow-hidden">
                             <video
                                 ref={videoRef}
@@ -1472,7 +1475,7 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
                                 onPause={stopPlayLoop}
                             />
                         </div>
-                    </div>
+                    </div>}
 
                     {/* clip track */}
                     <div className="shrink-0 select-none">
@@ -1544,7 +1547,9 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
                     </div>
 
                     {!sourceAvailable && sourceTrack}
-                </div>}
+                  </div>;
+                  return shell && timelineDock ? createPortal(program, timelineDock) : program;
+                })()}
 
                 {/* ---- column 3 · controls ---- */}
                 <div className="w-full xl:w-[21rem] shrink-0 flex flex-col min-h-0">
