@@ -213,13 +213,15 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
         const loop = () => {
             const v = videoRef.current;
             const cv = canvasRef.current;
-            if (v && cv) {
+            if (v) {
                 const s = drawRef.current;
                 const now = v.currentTime;
                 if (!v.paused) { setT(now); setTime(now); }
-                const z = s.zones.find((q) => now >= q.start && now < q.end) || s.zones[s.zones.length - 1];
-                const val = z ? s.overrides[z.index] : undefined;
-                drawOutput(cv.getContext('2d'), v, cv.width, cv.height, modeOf(val), val, z, s);
+                if (cv) {
+                    const z = s.zones.find((q) => now >= q.start && now < q.end) || s.zones[s.zones.length - 1];
+                    const val = z ? s.overrides[z.index] : undefined;
+                    drawOutput(cv.getContext('2d'), v, cv.width, cv.height, modeOf(val), val, z, s);
+                }
             }
             raf = requestAnimationFrame(loop);
         };
