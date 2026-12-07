@@ -5,6 +5,7 @@ the endpoint does around them: each request works on temp files of its own,
 and an edit that wrote no video is an error, never a clip pointing at a file
 that does not exist."""
 
+import importlib
 import asyncio
 import json
 import os
@@ -73,7 +74,7 @@ def editor(monkeypatch):
                 with open(input_path, "rb") as src, open(output_path, "wb") as dst:
                     dst.write(b"edited:" + src.read())
 
-    monkeypatch.setattr(app_module, "VideoEditor", Fake)
+    monkeypatch.setattr(importlib.import_module("editor"), "VideoEditor", Fake)
     return Fake, calls
 
 

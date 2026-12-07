@@ -63,7 +63,7 @@ def translate_env(tmp_path, monkeypatch):
     # Silence the _media_project lookup used by some owner-checks
     async def no_project(job_id):
         return None, None
-    monkeypatch.setattr(app_module, "_media_project", no_project)
+    monkeypatch.setattr(app_module, "_media_project", no_project, raising=False)
 
     # Build a real job directory with two dummy clips
     job_id = str(uuid.uuid4())
