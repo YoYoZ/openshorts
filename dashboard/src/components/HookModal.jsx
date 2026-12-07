@@ -382,7 +382,7 @@ export default function HookModal({ inline = false, shell = false, onHookOverlay
                             className="btn-primary flex-1"
                         >
                             {isProcessing && <Loader2 size={16} className="animate-spin text-brassink" />}
-                            {isProcessing ? 'applying…' : (burnedHook ? 'update hook' : 'add hook')}
+                            {isProcessing ? 'applying…' : 'apply hook'}
                         </button>
                     </div>
                     {onApplyAll && bulkCount > 1 && (() => {

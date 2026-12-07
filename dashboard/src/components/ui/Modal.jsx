@@ -32,7 +32,7 @@ export default function Modal({ isOpen, onClose, title, eyebrow, size = 'md', ch
           <div className="px-4 sm:px-6 py-3 border-b border-rule shrink-0 flex items-center gap-3">
             <div className="min-w-0 flex-1">
               {eyebrow && <p className="eyebrow mb-0.5">{eyebrow}</p>}
-              {title && <h2 className="text-lg font-semibold tracking-tight text-ink truncate">{title}</h2>}
+              {title && <h2 className="text-lg font-semibold tracking-tight text-ink truncate lowercase">{title}</h2>}
             </div>
           </div>
         )}

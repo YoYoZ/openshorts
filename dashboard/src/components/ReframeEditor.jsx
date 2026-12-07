@@ -407,9 +407,9 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
                         <h2 className="text-base font-medium text-ink lowercase">framing</h2>
                         {clipTitle && <p className="text-xs text-muted truncate">{clipTitle}</p>}
                     </div>
-                    <button onClick={onClose} className="btn-icon transition-colors" aria-label="close editor" title="close editor">
+                    {!shell && <button onClick={onClose} className="btn-icon transition-colors" aria-label="close editor" title="close editor">
                         <X size={18} className="text-muted" />
-                    </button>
+                    </button>}
                 </div>
 
                 {loading && (

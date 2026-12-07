@@ -693,7 +693,7 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
                                             className="btn-primary flex-1"
                                         >
                                             {(isProcessing && !bulkRunning) && <Loader2 size={16} className="animate-spin text-brassink" />}
-                                            {(isProcessing && !bulkRunning) ? 'applying…' : 'apply to this clip'}
+                                            {(isProcessing && !bulkRunning) ? 'applying…' : 'apply subtitles'}
                                         </button>
                                     </div>
                                     {frameProgress && <p className="readout normal-case">preparing exact captions… {frameProgress.done}/{frameProgress.total || '…'}</p>}

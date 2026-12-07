@@ -1254,7 +1254,7 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
         // inline: a tab of the clip workspace (fills it) instead of a full-screen overlay
         <div className={inline ? 'h-full min-h-0 flex flex-col' : 'fixed inset-0 z-[110] app-bg flex flex-col animate-fade'}>
             {/* header */}
-            <div className="px-4 sm:px-6 pt-4 pb-3 border-b border-rule flex items-start justify-between gap-4 shrink-0">
+            {!shell && <div className="px-4 sm:px-6 pt-4 pb-3 border-b border-rule flex items-start justify-between gap-4 shrink-0">
                 <div className="min-w-0">
                     <p className="eyebrow mb-1">EDITOR · CLIP {clipIndex + 1}</p>
                     <h2 className="font-display lowercase text-xl sm:text-2xl text-ink truncate">edit clip</h2>
@@ -1301,7 +1301,7 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
                         </button>
                     )}
                 </div>
-            </div>
+            </div>}
 
             {/* main — three columns above xl, stacked below. select-none/touch-none
                 keep the browser from turning a drag on a track into a text
@@ -1725,6 +1725,12 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
                                 {total > limits.max_total_seconds ? `clip is over ${Math.round(limits.max_total_seconds)}s` : `more than ${limits.max_segments} segments`}
                             </p>
                         )}
+                        {shell && (
+                            <p className="readout mb-3">
+                                DURATION · {fmt(total)} · {needsSourcePath ? 'PATH · FULL RE-FRAME' : 'PATH · FAST RECUT'}
+                                {needsSourcePath && edl.rerender_minutes > 0 && ` · ≈${Math.max(1, Math.ceil(total / 60))} MIN`}
+                            </p>
+                        )}
                         <div className="flex gap-2">
                             <button
                                 className="btn-ghost"
@@ -1735,9 +1741,10 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
                             <button className="btn-primary flex-1 flex items-center justify-center gap-2" disabled={!canRender || !dirty} onClick={doRender}>
                                 {rendering
                                     ? (<><Loader2 size={16} className="animate-spin text-brassink" /> re-rendering… {renderSeconds}s</>)
-                                    : (needsSourcePath ? 're-render from source' : 're-render clip')}
+                                    : 'apply trim'}
                             </button>
                         </div>
+                        {shell && <p className="text-[11px] text-muted mt-1">{needsSourcePath ? 'full re-frame from source' : 'fast recut'}</p>}
                         {onCreated && (
                             <button type="button" className="btn-ghost w-full mt-2 flex items-center justify-center gap-2"
                                 disabled={!canRender || creating || !sourceAvailable} onClick={doCreate}

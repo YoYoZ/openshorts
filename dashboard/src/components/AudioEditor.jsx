@@ -328,6 +328,7 @@ export default function AudioEditor({ jobId, clipIndex, onApplied, shell = false
 
             {/* The chain */}
             <div className="w-full md:w-[400px] md:shrink-0 flex flex-col md:h-full md:min-h-0">
+                {shell && <h2 className="text-lg font-semibold tracking-tight text-ink lowercase mb-3">audio</h2>}
                 <p className="eyebrow mb-2">effect chain · top to bottom</p>
                 <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-2 pr-1">
                     {!chain.length && <p className="text-xs text-muted">Empty: the clip keeps its original sound.</p>}
@@ -371,9 +372,14 @@ export default function AudioEditor({ jobId, clipIndex, onApplied, shell = false
                         </button>
                         <button type="button" onClick={() => run('apply')} disabled={!!busy || rendering || (!dirty && !!info)} title={rendering ? 'an audio render is already running for this clip' : undefined} className="btn-primary flex-1 py-2 text-sm">
                             {busy === 'apply' ? <Loader2 size={14} className="animate-spin" /> : null}
-                            {chain.length ? (dirty ? 'apply to clip' : 'applied') : (info?.chain?.length ? 'remove audio fix' : 'apply to clip')}
+                            apply audio
                         </button>
                     </div>
+                    {!chain.length && info?.chain?.length > 0 && (
+                        <button type="button" onClick={() => run('apply')} disabled={!!busy || rendering} className="btn-danger btn-sm w-full mt-2">
+                            remove audio fix
+                        </button>
+                    )}
                     {rendering && <p className="text-xs text-muted">rendering in background</p>}
                     <p className="readout normal-case text-[11px]">
                         Applied as the clip&apos;s last layer: hooks, captions and trims keep it.
