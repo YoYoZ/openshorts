@@ -2737,6 +2737,14 @@ function App() {
               <span className="readout text-xs text-muted hidden sm:inline">
                 clip #{focusIdx + 1}{pos >= 0 ? ` · ${pos + 1} of ${visibleClips.length}` : ''} · {clipStatus(clip).replace('todo', 'to edit')}
               </span>
+              <div className="flex gap-1.5">
+                <button type="button" onClick={() => requestWorkspaceAction(() => stepFocus(-1))} disabled={pos <= 0} className="btn-ghost btn-sm" title="previous clip (←)">
+                  <ChevronLeft size={14} /> prev clip
+                </button>
+                <button type="button" onClick={() => requestWorkspaceAction(() => stepFocus(1))} disabled={pos < 0 || pos >= visibleClips.length - 1} className="btn-ghost btn-sm" title="next clip (→)">
+                  next clip <ChevronRight size={14} />
+                </button>
+              </div>
               <nav role="tablist" aria-label="clip editing" className="relative flex items-center gap-1 overflow-x-auto order-last sm:order-none w-full sm:w-auto sm:mx-auto">
                 <RenderProgressBar jobId={jobId} clipIndex={focusIdx} />
                 {tabs.map(([id, label, key, isDone, warn]) => {
@@ -2762,13 +2770,13 @@ function App() {
                   const nextId = i < 0 ? flow[0] : flow[i + 1];
                   const nextTab = tabs.find(([id]) => id === nextId);
                   return i === flow.length - 1 ? (
-                    <button type="button" onClick={() => requestWorkspaceAction(() => { void (async () => { await toggleClipDone(focusIdx, true); stepFocus(1); setWsTab('trim'); })(); })} disabled={pos < 0 || pos >= visibleClips.length - 1} className="btn-primary btn-sm disabled:opacity-40" title={pos < 0 || pos >= visibleClips.length - 1 ? 'last clip' : 'mark done and move to the next clip'}>
+                    <button type="button" onClick={() => requestWorkspaceAction(() => { void (async () => { await toggleClipDone(focusIdx, true); stepFocus(1); setWsTab('trim'); })(); })} disabled={pos < 0 || pos >= visibleClips.length - 1} className={`${workspaceDirty ? 'btn-ghost' : 'btn-primary'} btn-sm disabled:opacity-40`} title={pos < 0 || pos >= visibleClips.length - 1 ? 'last clip' : 'mark done and move to the next clip'}>
                       done · next clip → <ChevronRight size={14} />
                     </button>
                   ) : nextTab ? (
-                    <button type="button" onClick={() => requestWorkspaceAction(() => setWsTab(nextId))} className="btn-primary btn-sm"
+                    <button type="button" onClick={() => requestWorkspaceAction(() => setWsTab(nextId))} className={`${workspaceDirty ? 'btn-ghost' : 'btn-primary'} btn-sm`}
                       title={`go to ${nextTab[1]} (${nextTab[2]})`}>
-                      {nextTab[1]} <ChevronRight size={14} />
+                      next: {nextTab[1].toLowerCase()} →
                     </button>
                   ) : null;
                 })()}
@@ -2778,12 +2786,6 @@ function App() {
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-input border text-xs transition-colors ${clip.done
                     ? 'border-ok bg-ok/15 text-ok' : 'border-rule2 text-ink2 hover:border-ok/60 hover:text-ok'}`}>
                   <Check size={14} /> {clip.done ? 'done' : 'mark done'}
-                </button>
-                    <button type="button" onClick={() => requestWorkspaceAction(() => stepFocus(-1))} disabled={pos <= 0} className="btn-ghost btn-sm" title="previous clip (←)">
-                  <ChevronLeft size={14} /> prev
-                </button>
-                <button type="button" onClick={() => requestWorkspaceAction(() => stepFocus(1))} disabled={pos < 0 || pos >= visibleClips.length - 1} className="btn-ghost btn-sm" title="next clip (→)">
-                  next <ChevronRight size={14} />
                 </button>
               </div>
             </div>
