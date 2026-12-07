@@ -3,6 +3,7 @@ import { AbsoluteFill, Sequence, useCurrentFrame } from "remotion";
 import { Video } from "@remotion/media";
 import { Subtitles } from "./Subtitles";
 import { HookOverlay } from "./HookOverlay";
+import { diag, reportDiag } from "../../lib/draftDiag";
 import { VideoEffects } from "./VideoEffects";
 
 // The live draft of a clip, for the workspace's one player: the source video
@@ -27,6 +28,13 @@ type Geometry = {
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 // The source, cut to the trim segments, sized so `crop` fills the box.
+//
+// A Video that mounts exactly at its cut shows black until its first frame is
+// decoded. So every segment after the first starts LEAD frames early, silent,
+// underneath the one playing (earlier segments sit on top), and is already
+// showing frames when the one above it ends. Premounting (`premountFor`) is
+// not used: with @remotion/media it showed wrong or black frames.
+const LEAD = 15;
 const Source: React.FC<{
   src: string; segments: Seg[]; fps: number; crop: Rect; muted?: boolean; filter?: string;
 }> = ({ src, segments, fps, crop, muted, filter }) => {
@@ -37,16 +45,25 @@ const Source: React.FC<{
         const frames = Math.max(1, Math.round((s.end - s.start) * fps));
         const from = cursor;
         cursor += frames;
+        const startFrame = Math.round(s.start * fps);
+        // Lead-in: never before the composition start nor before the source start.
+        const lead = i === 0 ? 0 : Math.min(LEAD, from, startFrame);
         return (
-          <Sequence key={i} from={from} durationInFrames={frames} layout="none">
+          <Sequence key={i} from={from - lead} durationInFrames={frames + lead} layout="none">
             <Video
               src={src}
-              trimBefore={Math.round(s.start * fps)}
+              trimBefore={startFrame - lead}
               trimAfter={Math.round(s.end * fps)}
               muted={muted}
-              volume={muted ? 0 : 1}
+              volume={muted ? 0 : (f: number) => (f < lead ? 0 : 1)}
+              onError={(err: Error) => {
+                diag("media-error", { seg: i, message: String(err?.message || err).slice(0, 300) });
+                reportDiag("media-error", { seg: i, start: s.start, end: s.end, message: String(err?.message || err).slice(0, 300) });
+                return undefined;
+              }}
               style={{
                 position: "absolute",
+                zIndex: segments.length - i,
                 width: `${100 / crop.w}%`,
                 height: `${100 / crop.h}%`,
                 left: `${(-crop.x / crop.w) * 100}%`,
