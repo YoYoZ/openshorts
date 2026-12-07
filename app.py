@@ -5686,6 +5686,20 @@ def _source_duration_seconds(path):
     return None
 
 
+def _source_fps(path):
+    """The video's frame rate, for frame-accurate trim nudges; None if unknown."""
+    try:
+        import cv2
+        cap = cv2.VideoCapture(path)
+        fps = cap.get(cv2.CAP_PROP_FPS)
+        cap.release()
+        if 1 <= fps <= 240:
+            return round(fps, 3)
+    except Exception:
+        pass
+    return None
+
+
 def _clip_recipe_parts(clip):
     """(segments, canonical_range) for a clip — synthesized from the flat
     start/end for clips that were never recut."""
@@ -5763,6 +5777,7 @@ async def get_clip_edl(job_id: str, clip_index: int, request: Request):
             "url": _signed_source_url(job_id) if source_path else None,
             "duration": source_duration,
             "duration_estimated": duration_estimated,
+            "fps": _source_fps(source_path) if source_path else None,
         },
         "limits": {
             "max_segments": recut.MAX_SEGMENTS,

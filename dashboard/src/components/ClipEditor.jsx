@@ -347,6 +347,18 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
         dispatch({ type: 'commit', segments: updated, select: index });
     };
 
+    // Frame-accurate micro-trim: words land on transcript timing, which can
+    // leave a few stray frames at a cut. Moves one edge by whole frames,
+    // without snapping, and shows that frame in the source monitor.
+    const frameSec = 1 / (edl?.source?.fps || 30);
+    const nudgeEdge = (index, edge, frames) => {
+        const seg = segments[index];
+        if (!seg) return;
+        const t = Math.round((seg[edge] + frames * frameSec) * 1000) / 1000;
+        setSegment(index, { [edge]: t }, { snap: false });
+        seekSource(edge === 'end' ? Math.max(seg.start, t - frameSec) : t);
+    };
+
     const addSegment = () => {
         if (segments.length >= limits.max_segments) return;
         const last = segments[segments.length - 1];
@@ -917,6 +929,13 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
             } else if (e.key === 'Backspace' || e.key === 'Delete') {
                 e.preventDefault();
                 deleteSegment(selected);
+            } else if (e.key === '[' || e.key === ']' || e.key === '{' || e.key === '}') {
+                // [ ] nudge the selected segment's start by one frame;
+                // with Shift ({ }) its end. Alt moves 5 frames.
+                e.preventDefault();
+                const edge = (e.key === '[' || e.key === ']') ? 'start' : 'end';
+                const dir = (e.key === '[' || e.key === '{') ? -1 : 1;
+                nudgeEdge(selected, edge, dir * (e.altKey ? 5 : 1));
             } else if (e.key.toLowerCase() === 's') {
                 e.preventDefault();
                 splitSegment(selected);
@@ -1575,6 +1594,22 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
                                                 aria-label={`segment ${i + 1} end`}
                                             />
                                             <span className="readout ml-auto">{fmt(seg.end - seg.start)}</span>
+                                        </div>
+                                        <div className="flex items-center gap-1 mt-1.5 text-[11px] text-muted lowercase" onClick={(e) => e.stopPropagation()}>
+                                            {[['start', 'in', '[', ']'], ['end', 'out', '{', '}']].map(([edge, label, lessKey, moreKey]) => (
+                                                <span key={edge} className="flex items-center gap-0.5 mr-2">
+                                                    <span className="mr-0.5">{label}</span>
+                                                    {[-1, 1].map((d) => (
+                                                        <button
+                                                            key={d}
+                                                            className="px-1.5 rounded-input border border-rule2 hover:text-ink hover:bg-paper"
+                                                            onClick={(e) => nudgeEdge(i, edge, d * (e.altKey ? 5 : 1))}
+                                                            title={`${edge} ${d < 0 ? 'earlier' : 'later'} by one frame (${d < 0 ? lessKey : moreKey}; Alt = 5 frames)`}
+                                                            aria-label={`segment ${i + 1} ${edge} ${d < 0 ? 'earlier' : 'later'} by one frame`}
+                                                        >{d < 0 ? '−1f' : '+1f'}</button>
+                                                    ))}
+                                                </span>
+                                            ))}
                                         </div>
                                         <div className="flex items-center gap-1 mt-2">
                                             {sourceOpen && (
