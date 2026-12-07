@@ -350,7 +350,7 @@ export default function HookModal({ inline = false, shell = false, onHookOverlay
                                     <button
                                         onClick={onRemove}
                                         disabled={isProcessing}
-                                        className="text-warn underline underline-offset-2 hover:opacity-80 transition-opacity"
+                                        className="btn-danger btn-sm"
                                     >
                                         remove hook from clip
                                     </button>

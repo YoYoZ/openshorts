@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Loader2, Square, CheckCircle2, AlertTriangle, Clock, Trash2, FolderOpen } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import ConfirmButton from './ConfirmButton';
 
 // Sidebar list of every job in the server's output dir (/api/local/projects):
 // open any of them, see which are still running, and stop a running one.
@@ -57,14 +58,12 @@ export default function RecentProjects({ activeJobId, onOpen, onDeleted }) {
 
     const cancel = async (e, p) => {
         e.stopPropagation();
-        if (!window.confirm(`Stop "${p.title}"? Its rendering and API calls end now.`)) return;
         await apiFetch(`/api/jobs/${p.job_id}/cancel`, { method: 'POST' }).catch(() => {});
         load();
     };
 
     const remove = async (e, p) => {
         e.stopPropagation();
-        if (!window.confirm(`Delete "${p.title}"? Its source video and all clips are removed from disk.`)) return;
         const res = await apiFetch(`/api/local/projects/${p.job_id}`, { method: 'DELETE' }).catch(() => null);
         if (res && !res.ok) {
             const body = await res.json().catch(() => ({}));
@@ -137,24 +136,14 @@ export default function RecentProjects({ activeJobId, onOpen, onDeleted }) {
                                     </button>
                                 )}
                                 {!running && (
-                                    <button
-                                        type="button"
-                                        onClick={(e) => remove(e, p)}
-                                        title="delete this project"
-                                        className="shrink-0 p-1 rounded text-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-danger hover:bg-danger/10"
-                                    >
+                                    <ConfirmButton onConfirm={(e) => remove(e, p)} confirmText="confirm delete? yes" title="delete this project" className="shrink-0 p-1 rounded text-muted hover:text-danger hover:bg-danger/10" >
                                         <Trash2 size={12} />
-                                    </button>
+                                    </ConfirmButton>
                                 )}
                                 {running && (
-                                    <button
-                                        type="button"
-                                        onClick={(e) => cancel(e, p)}
-                                        title="stop this job"
-                                        className="shrink-0 p-1 rounded text-muted hover:text-danger hover:bg-danger/10"
-                                    >
+                                    <ConfirmButton onConfirm={(e) => cancel(e, p)} confirmText="confirm stop? yes" title="stop this job" className="shrink-0 p-1 rounded text-muted hover:text-danger hover:bg-danger/10">
                                         <Square size={12} />
-                                    </button>
+                                    </ConfirmButton>
                                 )}
                             </div>
                             {running && pct != null && (

@@ -719,7 +719,7 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
                                         <button
                                             onClick={() => { clearDraft(); onRemove(); }}
                                             disabled={isProcessing}
-                                            className="text-xs text-muted underline underline-offset-2 lowercase hover:text-ink2 disabled:opacity-50"
+                                            className="btn-danger btn-sm disabled:opacity-50"
                                         >
                                             remove captions from this clip
                                         </button>

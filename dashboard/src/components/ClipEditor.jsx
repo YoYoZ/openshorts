@@ -10,6 +10,7 @@ import IconButton from './IconButton';
 import { apiFetch, apiJson, QuotaError, openQuotaWall } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { useWorkspace, useWorkspaceDirty } from '../lib/workspace';
+import { WORKSPACE_TRANSPORT_KEYS, EDITOR_NUDGE_KEYS, EDITOR_SPLIT_KEY, EDITOR_DELETE_KEYS, EDITOR_HISTORY_KEY, EDITOR_SOURCE_KEYS } from '../lib/workspaceKeys';
 
 // Full-screen clip editor: shows WHICH source segments a clip was cut from,
 // lets the user trim/extend/split/reorder them (word-snapped), and re-renders
@@ -901,7 +902,8 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
     useEffect(() => {
         const onKey = (e) => {
             const tag = (e.target?.tagName || '').toLowerCase();
-            const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
+            const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable;
+            if (typing) return;
             if (e.key === 'Escape') {
                 if (wordRange) {
                     // Handled here: the workspace's own Escape (back to the
@@ -920,37 +922,36 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
                 else onClose();
                 return;
             }
-            if (typing) return;
-            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === EDITOR_HISTORY_KEY) {
                 e.preventDefault();
                 dispatch({ type: e.shiftKey ? 'redo' : 'undo' });
-            } else if (e.key === ' ') {
+            } else if (e.key === Object.keys(WORKSPACE_TRANSPORT_KEYS).find((key) => WORKSPACE_TRANSPORT_KEYS[key] === 'play')) {
                 e.preventDefault();
                 const v = videoRef.current;
                 if (v) { if (v.paused) v.play().catch(() => {}); else v.pause(); }
-            } else if (e.key === 'Backspace' || e.key === 'Delete') {
+            } else if (EDITOR_DELETE_KEYS[e.key]) {
                 e.preventDefault();
                 deleteSegment(selected);
-            } else if (e.key === '[' || e.key === ']' || e.key === '{' || e.key === '}') {
+            } else if (EDITOR_NUDGE_KEYS[e.key] !== undefined) {
                 // [ ] nudge the selected segment's start by one frame;
                 // with Shift ({ }) its end. Alt moves 5 frames.
                 e.preventDefault();
                 const edge = (e.key === '[' || e.key === ']') ? 'start' : 'end';
-                const dir = (e.key === '[' || e.key === '{') ? -1 : 1;
+                const dir = EDITOR_NUDGE_KEYS[e.key];
                 nudgeEdge(selected, edge, dir * (e.altKey ? 5 : 1));
-            } else if (e.key.toLowerCase() === 's') {
+            } else if (e.key.toLowerCase() === EDITOR_SPLIT_KEY) {
                 e.preventDefault();
                 splitSegment(selected);
-            } else if (sourceOpen && e.key.toLowerCase() === 'i') {
+            } else if (sourceOpen && EDITOR_SOURCE_KEYS[e.key.toLowerCase()] === 'in') {
                 e.preventDefault();
                 markHere('in');
-            } else if (sourceOpen && e.key.toLowerCase() === 'o') {
+            } else if (sourceOpen && EDITOR_SOURCE_KEYS[e.key.toLowerCase()] === 'out') {
                 e.preventDefault();
                 markHere('out');
-            } else if (sourceOpen && e.key === ',') {
+            } else if (sourceOpen && EDITOR_SOURCE_KEYS[e.key] === 'insert') {
                 e.preventDefault();
                 sendToClip('insert');
-            } else if (sourceOpen && e.key === '.') {
+            } else if (sourceOpen && EDITOR_SOURCE_KEYS[e.key] === 'replace') {
                 e.preventDefault();
                 sendToClip('replace');
             }
@@ -1618,7 +1619,7 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
                                             <IconButton className="disabled:opacity-45" disabled={i === 0} onClick={(e) => { e.stopPropagation(); moveSegment(i, -1); }} label="move up"><ChevronUp size={13} /></IconButton>
                                             <IconButton className="disabled:opacity-45" disabled={i === segments.length - 1} onClick={(e) => { e.stopPropagation(); moveSegment(i, 1); }} label="move down"><ChevronDown size={13} /></IconButton>
                                             <IconButton className="disabled:opacity-45" disabled={seg.end - seg.start < minSeg * 2 || segments.length >= limits.max_segments} onClick={(e) => { e.stopPropagation(); splitSegment(i); }} label="split segment"><Scissors size={13} /></IconButton>
-                                            <IconButton className="hover:text-danger disabled:opacity-45 ml-auto" disabled={segments.length <= 1} onClick={(e) => { e.stopPropagation(); deleteSegment(i); }} label="delete segment"><Trash2 size={13} /></IconButton>
+                                            <IconButton className="text-danger hover:bg-danger/10 disabled:opacity-45 ml-auto" disabled={segments.length <= 1} onClick={(e) => { e.stopPropagation(); deleteSegment(i); }} label="delete segment"><Trash2 size={13} /></IconButton>
                                         </div>
                                         {outOfRange(seg) && (
                                             <p className="text-[11px] text-danger mt-1.5 lowercase">outside the original range — the source video is gone</p>
@@ -1702,15 +1703,7 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
                             </label>
                         </div>
 
-                        {/* keyboard legend — moved off the clip track, which no longer
-                            has the width for it */}
-                        <div>
-                            <p className="eyebrow mb-2">Shortcuts</p>
-                            <p className="readout leading-relaxed">
-                                SPACE PLAY · S SPLIT · ⌫ DELETE · ⌘Z UNDO
-                                {sourceOpen && ' · I MARK IN · O MARK OUT · , INSERT · . REPLACE'}
-                            </p>
-                        </div>
+                        <button type="button" className="btn-quiet btn-sm" onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }))}>? shortcuts</button>
                     </div>
 
                     {/* footer actions */}

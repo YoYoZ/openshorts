@@ -5,6 +5,7 @@ import { getApiUrl } from '../config';
 import { apiJson } from '../lib/api';
 import { useWorkspace, useWorkspaceDirty } from '../lib/workspace';
 import { useClipDraft } from '../lib/clipDraft';
+import { WORKSPACE_TRANSPORT_KEYS, EDITOR_SPLIT_KEY, EDITOR_DELETE_KEYS, EDITOR_FRAME_KEYS, EDITOR_CUT_KEYS } from '../lib/workspaceKeys';
 
 // Manual reframing laid out like a non-linear editor.
 //
@@ -297,14 +298,15 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
     // ---- keyboard -------------------------------------------------------
     useEffect(() => {
         const onKey = (e) => {
-            if (e.target.closest?.('input, textarea, [contenteditable="true"]')) return;
-            if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
-            else if (e.key === 's' || e.key === 'S') { e.preventDefault(); splitAtPlayhead(); }
-            else if ((e.key === 'Delete' || e.key === 'Backspace') && selCut !== null) { e.preventDefault(); mergeAt(selCut); }
-            else if (e.key === 'ArrowLeft') { e.preventDefault(); seek(t - (e.shiftKey ? 1 : STEP)); }
-            else if (e.key === 'ArrowRight') { e.preventDefault(); seek(t + (e.shiftKey ? 1 : STEP)); }
-            else if (e.key === 'ArrowUp') { e.preventDefault(); const p = [...cuts].reverse().find((c) => c < t - 0.01); seek(p ?? 0); }
-            else if (e.key === 'ArrowDown') { e.preventDefault(); const n = cuts.find((c) => c > t + 0.01); if (n !== undefined) seek(n); }
+            if (e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+            if (e.altKey && EDITOR_FRAME_KEYS[e.key]) return;
+            if (e.code === 'Space' && WORKSPACE_TRANSPORT_KEYS[' ']) { e.preventDefault(); togglePlay(); }
+            else if (e.key.toLowerCase() === EDITOR_SPLIT_KEY) { e.preventDefault(); splitAtPlayhead(); }
+            else if (EDITOR_DELETE_KEYS[e.key] && selCut !== null) { e.preventDefault(); mergeAt(selCut); }
+            else if (EDITOR_FRAME_KEYS[e.key] === 'left') { e.preventDefault(); seek(t - (e.shiftKey ? 1 : STEP)); }
+            else if (EDITOR_FRAME_KEYS[e.key] === 'right') { e.preventDefault(); seek(t + (e.shiftKey ? 1 : STEP)); }
+            else if (EDITOR_CUT_KEYS[e.key] === 'previous') { e.preventDefault(); const p = [...cuts].reverse().find((c) => c < t - 0.01); seek(p ?? 0); }
+            else if (EDITOR_CUT_KEYS[e.key] === 'next') { e.preventDefault(); const n = cuts.find((c) => c > t + 0.01); if (n !== undefined) seek(n); }
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
@@ -525,9 +527,7 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
                                 onSeek={(tt) => { if (videoRef.current && !videoRef.current.paused) togglePlay(); seek(tt); }}
                                 onMove={moveCut} selected={selCut} onSelect={setSelCut}
                                 onRemove={mergeAt} />
-                            <p className="mt-1.5 text-[10px] text-muted">
-                                space play · S cut at playhead · click a cut, then merge (or Delete) · drag a cut (alt: no snap) · ←/→ frame (shift 1 s) · ↑/↓ previous/next cut
-                            </p>
+                            <button type="button" className="btn-quiet btn-sm mt-1" onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }))}>? shortcuts</button>
                         </div>
                     </>
                 )}

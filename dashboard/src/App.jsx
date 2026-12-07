@@ -40,6 +40,7 @@ import { useAuth } from './contexts/AuthContext';
 import { apiFetch, apiJson, QuotaError, QUOTA_WALL_EVENT } from './lib/api';
 import { track } from './lib/events';
 import { WorkspaceProvider } from './lib/workspace';
+import { WORKSPACE_KEYS, WORKSPACE_TAB_KEYS, WORKSPACE_TRANSPORT_KEYS, WORKSPACE_CLIP_KEYS, WORKSPACE_SAFE_ZONE_KEYS, WORKSPACE_OTHER_KEYS, WORKSPACE_HELP_KEY, WORKSPACE_ESCAPE_KEY } from './lib/workspaceKeys';
 import { ClipDraftProvider } from './lib/clipDraft';
 import EditorShell from './components/workspace/EditorShell';
 import { JobPollError, pollFailureAction } from './lib/jobPoll';
@@ -425,6 +426,7 @@ function App() {
   };
   const warmedScenes = useRef(new Set());
   const [focusCmd, setFocusCmd] = useState(null);       // { name, n } keyboard command
+  const [showWorkspaceKeys, setShowWorkspaceKeys] = useState(false);
   // Workspace tab: clip | trim | frame | subs | hook | check. Kept when
   // stepping to another clip, so a pass over one step goes clip by clip.
   const [wsTab, setWsTab] = useState('clip');
@@ -590,28 +592,26 @@ function App() {
   };
   useEffect(() => {
     if (focusIdx === null) return undefined;
-    const keys = {
-      ' ': 'play', k: 'play', j: 'back', l: 'fwd', o: 'ok', s: 'safe', h: 'before',
-    };
-    const tabKeys = { 1: 'trim', 2: 'frame', 3: 'subs', 4: 'hook', 5: 'audio', 6: 'check', 7: 'clip' };
     const onKey = (e) => {
       if (e.defaultPrevented) return;   // an editor already handled this key
       const t = e.target;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey) return;
       // An editor or modal opened from the workspace owns the keyboard.
       if (editingClip !== null || reframingClip !== null || document.querySelector('[role="dialog"]')) return;
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      if (tabKeys[key]) { e.preventDefault(); requestWorkspaceAction(() => setWsTab(tabKeys[key])); return; }
+      if (WORKSPACE_HELP_KEY[key]) { e.preventDefault(); setShowWorkspaceKeys((v) => !v); return; }
+      if (e.altKey && WORKSPACE_CLIP_KEYS[key]) { e.preventDefault(); requestWorkspaceAction(() => stepFocus(WORKSPACE_CLIP_KEYS[key])); return; }
+      if (e.altKey) return;
+      if (WORKSPACE_TAB_KEYS[key]) { e.preventDefault(); requestWorkspaceAction(() => setWsTab(WORKSPACE_TAB_KEYS[key])); return; }
       // In an editor tab the editor owns the other keys (space, S, I, O…).
       if (wsTab !== 'clip' && wsTab !== 'check') {
-        if (key === 'Escape') requestWorkspaceAction(() => setWsTab('clip'));
+        if (WORKSPACE_ESCAPE_KEY[key]) requestWorkspaceAction(() => setWsTab('clip'));
         return;
       }
-      if (key === 'Escape') { requestWorkspaceAction(() => { if (wsTab !== 'clip') setWsTab('clip'); else setFocusIdx(null); }); return; }
-      if (key === 'ArrowLeft') { e.preventDefault(); stepFocus(-1); return; }
-      if (key === 'ArrowRight') { e.preventDefault(); stepFocus(1); return; }
-      const name = keys[key];
+      if (WORKSPACE_ESCAPE_KEY[key]) { requestWorkspaceAction(() => { if (wsTab !== 'clip') setWsTab('clip'); else setFocusIdx(null); }); return; }
+      if (WORKSPACE_CLIP_KEYS[key]) { e.preventDefault(); stepFocus(WORKSPACE_CLIP_KEYS[key]); return; }
+      const name = { ...WORKSPACE_TRANSPORT_KEYS, ...WORKSPACE_SAFE_ZONE_KEYS, ...WORKSPACE_OTHER_KEYS }[key];
       if (!name) return;
       e.preventDefault();
       setFocusCmd((prev) => ({ name, n: (prev?.n || 0) + 1 }));
@@ -619,6 +619,16 @@ function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+  useEffect(() => {
+    if (!showWorkspaceKeys) return undefined;
+    const close = (e) => {
+      const target = e.target;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
+      if (WORKSPACE_ESCAPE_KEY[e.key] || WORKSPACE_HELP_KEY[e.key]) { e.preventDefault(); setShowWorkspaceKeys(false); }
+    };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [showWorkspaceKeys]);
   // Bulk subtitles: apply one style to every clip of the job (triggered from
   // within a clip's subtitle modal via "apply to all").
   const [bulkSub, setBulkSub] = useState({ running: false, current: 0, total: 0, errors: 0 });
@@ -2763,6 +2773,7 @@ function App() {
                 })}
               </nav>
               <div className="flex gap-1.5 ml-auto sm:ml-0">
+                <button type="button" className="btn-quiet btn-sm" onClick={() => setShowWorkspaceKeys(true)}>? shortcuts</button>
                 {(() => {
                   // The editing steps in order; "next step" walks them.
                   const flow = ['trim', 'frame', 'subs', 'hook', 'audio', 'check'];
@@ -2789,6 +2800,12 @@ function App() {
                 </button>
               </div>
             </div>
+            {showWorkspaceKeys && <div role="dialog" aria-modal="true" aria-label="keyboard shortcuts" className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4" onClick={() => setShowWorkspaceKeys(false)}>
+              <div className="card w-full max-w-sm p-4" onClick={(e) => e.stopPropagation()}>
+                <div className="flex items-center justify-between mb-3"><h2 className="text-sm font-semibold lowercase">keyboard shortcuts</h2><button type="button" className="btn-quiet btn-sm" onClick={() => setShowWorkspaceKeys(false)}>close</button></div>
+                <div className="space-y-2">{WORKSPACE_KEYS.map((item) => <div key={item.key} className="flex gap-3 text-xs"><kbd className="w-28 shrink-0 font-mono text-muted">{item.key}</kbd><span className="lowercase">{item.action}{item.detail ? ` · ${item.detail}` : ''}</span></div>)}</div>
+              </div>
+            </div>}
             {pendingWorkspaceAction && <div className="flex items-center justify-center gap-3 px-3 py-2 border-b border-rule bg-paper2 text-xs lowercase"><span>unsaved changes in {tabs.find(([id]) => id === wsTab)?.[1] || wsTab}</span><button className="btn-danger btn-sm" onClick={() => { const action = pendingWorkspaceAction; setPendingWorkspaceAction(null); setWorkspaceDirty(false); action(); }}>discard</button><button className="btn-ghost btn-sm" onClick={() => setPendingWorkspaceAction(null)}>keep editing</button></div>}
             <div className="flex-1 min-h-0">
               <EditorShell overlay={wsTab === 'hook' ? hookOverlay : null}>

@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import FolderSettings from './FolderSettings';
+import ConfirmButton from './ConfirmButton';
 import { FontPicker, ColorField, SliderField, ToggleChip } from './TypographyControls';
 
 // AutoShortsCut settings (/api/settings, settings_store.py): every section is
@@ -349,8 +350,7 @@ function KeysSection({ settings, onSaved }) {
                                 <button type="button" disabled={!p.has_key && name !== 'custom'} onClick={() => test(name)}
                                     className="btn-ghost px-3 text-xs disabled:opacity-40">test</button>
                                 {p.has_key && (
-                                    <button type="button" onClick={() => { if (window.confirm(`Remove the ${p.label} key?`)) save(name, { key: null }); }}
-                                        className="p-2 text-muted hover:text-danger" title="remove key"><Trash2 size={14} /></button>
+                                    <ConfirmButton onConfirm={() => save(name, { key: null })} className="p-2 text-muted hover:text-danger" title="remove key"><Trash2 size={14} /></ConfirmButton>
                                 )}
                             </div>
                             {t && (
