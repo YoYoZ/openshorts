@@ -68,10 +68,21 @@ export default function RecentProjects({ activeJobId, onOpen, onDeleted }) {
         const res = await apiFetch(`/api/local/projects/${p.job_id}`, { method: 'DELETE' }).catch(() => null);
         if (res && !res.ok) {
             const body = await res.json().catch(() => ({}));
+            // A failed physical removal can still be tombstoned by the backend,
+            // so reflect the list immediately and let the next poll reconcile it.
+            cachedProjects = (cachedProjects || []).filter((item) => item.job_id !== p.job_id);
+            setProjects(cachedProjects);
             window.alert(body.detail || 'Could not delete this project.');
+            load();
+            return;
         }
-        if (res?.ok && onDeleted) onDeleted(p.job_id);
-        load();
+        if (!res) {
+            window.alert('Could not reach the server to delete this project.');
+            return;
+        }
+        cachedProjects = (cachedProjects || []).filter((item) => item.job_id !== p.job_id);
+        setProjects(cachedProjects);
+        if (onDeleted) onDeleted(p.job_id);
     };
 
     if (!projects) return null;

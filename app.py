@@ -18,6 +18,7 @@ import functools
 import asyncio
 import signal
 import socket
+import stat
 from datetime import datetime, timezone, timedelta
 from dotenv import load_dotenv
 from typing import Any, Dict, Optional, List
@@ -1333,7 +1334,7 @@ def _recover_jobs_from_disk():
         return
     for job_id in entries:
         job_path = os.path.join(OUTPUT_DIR, job_id)
-        if not os.path.isdir(job_path) or job_id in jobs:
+        if job_id in _deleted_project_ids() or not os.path.isdir(job_path) or job_id in jobs:
             continue
         if os.path.isfile(os.path.join(job_path, _RESUME_FILE)):
             continue  # in flight (interrupted or on the other instance): resume, not recover
@@ -1341,7 +1342,7 @@ def _recover_jobs_from_disk():
         if not json_files:
             continue
         try:
-            with open(json_files[0], 'r') as f:
+            with open(json_files[0], 'r', encoding='utf-8-sig') as f:
                 data = json.load(f)
             base_name = os.path.basename(json_files[0]).replace('_metadata.json', '')
             clips = data.get('shorts', [])
@@ -1379,6 +1380,51 @@ def _recover_jobs_from_disk():
 # had started count (a queued video survives any number of deploys).
 _RESUME_FILE = ".resume.json"
 MAX_RESUME_ATTEMPTS = 2
+_DELETED_PROJECTS_FILE = ".deleted-projects.json"
+
+
+def _deleted_project_ids():
+    """Load durable project tombstones (including ones whose files were locked)."""
+    try:
+        with open(os.path.join(OUTPUT_DIR, _DELETED_PROJECTS_FILE), encoding="utf-8-sig") as f:
+            ids = json.load(f)
+        return set(ids) if isinstance(ids, list) else set()
+    except (OSError, ValueError):
+        return set()
+
+
+def _retry_remove_tree(path):
+    """Remove a project tree, clearing read-only attributes and retrying Windows locks."""
+    def repair(_func, target, _exc_info):
+        try:
+            os.chmod(target, stat.S_IWRITE | stat.S_IREAD)
+            _func(target)
+        except OSError:
+            pass
+
+    for attempt in range(4):
+        try:
+            shutil.rmtree(path, onerror=repair)
+        except OSError:
+            pass
+        if not os.path.exists(path):
+            return True
+        time.sleep(0.05 * (attempt + 1))
+    return not os.path.exists(path)
+
+
+def _cleanup_deleted_projects():
+    """Retry physical deletion for tombstoned projects at process startup."""
+    deleted = _deleted_project_ids()
+    remaining = set()
+    for job_id in deleted:
+        if not _UUID_DIR.match(job_id):
+            continue
+        path = os.path.join(OUTPUT_DIR, job_id)
+        if os.path.exists(path) and not _retry_remove_tree(path):
+            remaining.add(job_id)
+    if remaining != deleted:
+        write_json_atomic(os.path.join(OUTPUT_DIR, _DELETED_PROJECTS_FILE), sorted(remaining))
 
 # --- Deploy handover (two instances, one disk) -------------------------------
 # Coolify starts the NEW container before it stops the old one (rolling
@@ -1734,6 +1780,8 @@ def _resume_interrupted_jobs() -> set:
         return keep_reservations
     resumed = 0
     for job_id in entries:
+        if job_id in _deleted_project_ids():
+            continue
         job_path = os.path.join(OUTPUT_DIR, job_id)
         manifest_path = os.path.join(job_path, _RESUME_FILE)
         if not os.path.isfile(manifest_path):
@@ -2773,6 +2821,7 @@ def _purge_local_jobs_for_user(user_id) -> int:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    _cleanup_deleted_projects()
     # Rehydrate finished jobs from disk before serving (survives restarts).
     _recover_jobs_from_disk()
     # Re-enqueue jobs that were mid-processing when we stopped (redeploy). Their
@@ -4662,7 +4711,7 @@ def _meta_summary(meta_path):
     if hit and hit[0] == mtime:
         return hit[1]
     try:
-        with open(meta_path, encoding="utf-8") as f:
+        with open(meta_path, encoding="utf-8-sig") as f:
             data = json.load(f)
         summary = (len(data.get("shorts") or []), (data.get("cost_analysis") or {}).get("total_cost"))
     except Exception:
@@ -4679,13 +4728,28 @@ async def local_projects():
         names = os.listdir(OUTPUT_DIR)
     except OSError:
         names = []
+    deleted = _deleted_project_ids()
     for job_id in names:
         job_path = os.path.join(OUTPUT_DIR, job_id)
-        if not _UUID_DIR.match(job_id) or not os.path.isdir(job_path):
+        if job_id in deleted or not _UUID_DIR.match(job_id) or not os.path.isdir(job_path):
             continue
         metas = glob.glob(os.path.join(glob.escape(job_path), "*_metadata.json"))
         meta_path = metas[0] if metas else None
         job = jobs.get(job_id)
+        # Empty folders and temporary artifacts are not projects. A pending job
+        # remains visible while queued/running; otherwise require recognizable output.
+        if not meta_path and not job:
+            try:
+                files = os.listdir(job_path)
+                recognizable = any(
+                    name.lower().endswith((".mp4", ".mov", ".mkv", ".webm", "_metadata.json"))
+                    or name == _RESUME_FILE or "_clip_" in name
+                    for name in files
+                )
+                if not recognizable:
+                    continue
+            except OSError:
+                continue
         clip_count = None
         cost = None
         if meta_path:
@@ -4710,7 +4774,7 @@ async def local_projects():
             "progress": (job or {}).get('progress'),
         })
     out.sort(key=lambda p: p["created"] or 0, reverse=True)
-    return out[:100]
+    return out
 
 
 @app.delete("/api/local/projects/{job_id}")
@@ -4726,14 +4790,26 @@ async def delete_local_project(job_id: str):
     import shutil
     job_path = os.path.join(OUTPUT_DIR, job_id)
     if os.path.isdir(job_path):
-        shutil.rmtree(job_path, ignore_errors=True)
+        deleted = _deleted_project_ids()
+        deleted.add(job_id)
+        write_json_atomic(os.path.join(OUTPUT_DIR, _DELETED_PROJECTS_FILE), sorted(deleted))
+        _retry_remove_tree(job_path)
     for f in glob.glob(os.path.join(UPLOAD_DIR, f"{glob.escape(job_id)}_*")):
         try:
             os.remove(f)
         except OSError:
             pass
+    if os.path.exists(job_path):
+        # A file still held open (the player, an ffmpeg) keeps the folder. The
+        # tombstone already hides it; the next start finishes the removal.
+        jobs.pop(job_id, None)
+        return {"deleted": True, "pending": True}
+    deleted = _deleted_project_ids()
+    if job_id in deleted:
+        deleted.remove(job_id)
+        write_json_atomic(os.path.join(OUTPUT_DIR, _DELETED_PROJECTS_FILE), sorted(deleted))
     jobs.pop(job_id, None)
-    return {"deleted": not os.path.exists(job_path)}
+    return {"deleted": True}
 
 
 @app.post("/api/jobs/{job_id}/cancel")
