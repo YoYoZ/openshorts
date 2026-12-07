@@ -43,8 +43,8 @@ _PRICES_PER_MTOK = {
 }
 
 
-def _entries(var):
-    raw = os.environ.get(var)
+def _entries(var, override=None):
+    raw = override if override is not None else os.environ.get(var)
     if raw is None and "LLM_CHAIN_JSON" not in os.environ:
         # The API process is not started with the chain in its environment
         # (job processes are): read it from the Settings store directly.
@@ -60,11 +60,11 @@ def _entries(var):
         return []
 
 
-def chain(tier: str = "hard") -> List[dict]:
+def chain(tier: str = "hard", hard_json=None) -> List[dict]:
     """The models to try, in order. ``hard`` (moments, titles, hooks):
     Settings → hard tasks. ``simple`` (yes/no image checks, filter fixes):
     Settings → simple tasks, then the hard list as the last resort."""
-    hard = _entries("LLM_CHAIN_JSON")
+    hard = _entries("LLM_CHAIN_JSON", hard_json)
     if tier != "simple":
         return hard
     simple = _entries("LLM_CHAIN_SIMPLE_JSON")
@@ -416,14 +416,15 @@ def _spot_check(prompt, schema, images, answer, cost, simple_entry):
 
 
 def generate_json(prompt: str, schema: Type[BaseModel], model: Optional[str] = None,
-                  images: Optional[List[bytes]] = None, tier: str = "hard") -> Tuple[dict, Optional[dict]]:
+                  images: Optional[List[bytes]] = None, tier: str = "hard",
+                  chain_json=None) -> Tuple[dict, Optional[dict]]:
     """One chat completion that must come back as JSON matching ``schema``.
 
     Returns ``(parsed_dict, cost_analysis)`` in the shape
     ``main._run_gemini_stage`` returns. Raises when every configured model
     failed (or, in a chain, was over budget); the retry policy is the caller's.
     """
-    entries = chain(tier)
+    entries = chain(tier, chain_json)
     if not entries and not base_url() and os.environ.get("GEMINI_API_KEY"):
         return _gemini_sdk(prompt, schema, images)
     if not entries:

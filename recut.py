@@ -19,7 +19,6 @@ Two render paths:
 
 import json
 import os
-import shutil
 import subprocess
 import render_ops
 import time
@@ -321,7 +320,7 @@ def perform_recut(*, input_path, segments, output_dir, clean_name,
             if not render(work_path, out_path, output_format):
                 raise RuntimeError("reframe failed on the recut clip")
         else:
-            shutil.move(work_path, out_path)
+            os.replace(work_path, out_path)
             # No reframe means no fresh layout sidecar; the captions would fall
             # back to the bottom on a stacked clip. Carry the input's layout
             # ranges through the cut instead (empty when the input has none).

@@ -18,6 +18,7 @@ import functools
 import asyncio
 import signal
 import socket
+import secrets
 import stat
 from datetime import datetime, timezone, timedelta
 from dotenv import load_dotenv
@@ -706,21 +707,21 @@ def _relocate_root_job_artifacts(job_id: str, job_output_dir: str) -> bool:
         # Move metadata
         dest_metadata = os.path.join(job_output_dir, os.path.basename(metadata_path))
         if os.path.abspath(metadata_path) != os.path.abspath(dest_metadata):
-            shutil.move(metadata_path, dest_metadata)
+            os.replace(metadata_path, dest_metadata)
 
         # Move any clips that match the same base_name into the job folder
         clip_pattern = os.path.join(root, f"{base_name}_clip_*.mp4")
         for clip_path in glob.glob(clip_pattern):
             dest_clip = os.path.join(job_output_dir, os.path.basename(clip_path))
             if os.path.abspath(clip_path) != os.path.abspath(dest_clip):
-                shutil.move(clip_path, dest_clip)
+                os.replace(clip_path, dest_clip)
 
         # Also move any temp_ clips that might remain
         temp_clip_pattern = os.path.join(root, f"temp_{base_name}_clip_*.mp4")
         for clip_path in glob.glob(temp_clip_pattern):
             dest_clip = os.path.join(job_output_dir, os.path.basename(clip_path))
             if os.path.abspath(clip_path) != os.path.abspath(dest_clip):
-                shutil.move(clip_path, dest_clip)
+                os.replace(clip_path, dest_clip)
 
         return True
     except Exception:
@@ -862,7 +863,7 @@ def _strip_burned_hook(output_dir, filename):
         filename = m.group(1)
 
 
-def _apply_audio_layer(job_id, clip_index, filename):
+def _apply_audio_layer(job_id, clip_index, filename, chain_override=None):
     """Run the clip's audio chain (recipe ``audio_fx``, audio_fx.py) over a
     freshly derived file, as the outermost layer: video copied, audio
     replaced. Returns the name to serve: ``audio_<ts>_<file>``, or
@@ -870,14 +871,18 @@ def _apply_audio_layer(job_id, clip_index, filename):
     output_dir = os.path.join(OUTPUT_DIR, job_id)
     try:
         _, data = _clip_metadata(job_id)
-        clip = (data.get("shorts") or [])[clip_index]
+        clips = data.get("shorts") or []
+        if clip_index < 0 or clip_index >= len(clips):
+            return filename
+        clip = clips[clip_index]
     except Exception:
         return filename
-    chain = [st for st in ((clip.get("audio_fx") or {}).get("chain") or []) if st.get("enabled", True)]
+    configured = chain_override if chain_override is not None else (clip.get("audio_fx") or {}).get("chain") or []
+    chain = [st for st in configured if st.get("enabled", True)]
     base = _strip_audio_layer(output_dir, filename)
     if not chain:
         return base
-    out = f"audio_{int(time.time())}_{base}"
+    out = f"audio_{_unique_stamp()}_{base}"
     try:
         import audio_fx
         audio_fx.apply_to_video(os.path.join(output_dir, base), chain, os.path.join(output_dir, out))
@@ -887,9 +892,9 @@ def _apply_audio_layer(job_id, clip_index, filename):
         return base
 
 
-async def _with_audio(job_id, clip_index, filename):
+async def _with_audio(job_id, clip_index, filename, chain_override=None):
     return await asyncio.get_event_loop().run_in_executor(
-        None, _apply_audio_layer, job_id, clip_index, filename)
+        None, _apply_audio_layer, job_id, clip_index, filename, chain_override)
 
 
 async def _deliver(request, job_id, filename):
@@ -948,12 +953,8 @@ def _unmark_local_job(job_id, clip_index, clean_filename):
         ready[clip_index] = clean_filename
     for meta_path in glob.glob(os.path.join(job_dir, "*_metadata.json")):
         try:
-            with open(meta_path, 'r') as f:
-                data = json.load(f)
-            shorts = data.get('shorts', [])
-            if clip_index < len(shorts):
-                shorts[clip_index]['video_url'] = url
-                write_json_atomic(meta_path, data, indent=4)
+            update_clip(job_id, clip_index,
+                        lambda clip, _data: clip.update({'video_url': url}))
         except Exception as e:
             print(f"⚠️ Could not unmark metadata of {job_id}: {e}")
     watermarked.unmark_job(job_dir)
@@ -1041,7 +1042,7 @@ def _reapply_captions(job_id, clip_index, video_path):
         if clip.get('caption_style'):
             overlay_list = _caption_overlay_list(job_id, clip_index, clip, video_path)
             if overlay_list:
-                out_path = os.path.join(os.path.dirname(video_path), f"subtitled_{int(time.time())}_{os.path.basename(video_path)}")
+                out_path = os.path.join(os.path.dirname(video_path), f"subtitled_{_unique_stamp()}_{os.path.basename(video_path)}")
                 burn_subtitles(video_path, "", out_path, overlay_list_path=overlay_list)
                 return out_path
             return _restyle_captions(video_path, transcript, start, end,
@@ -1070,7 +1071,7 @@ def _caption_plan(job_id, clip_index, video_path):
         import main as _main
         return _main.auto_caption_clip(video_path, transcript, start, end, plan_only=True)
     style = clip['caption_style']
-    generation_id = int(time.time())
+    generation_id = _unique_stamp()
     karaoke = style.get("style") == "karaoke"
     sub_path = os.path.join(
         os.path.dirname(video_path),
@@ -1100,7 +1101,7 @@ def _hook_with_captions(job_id, clip_index, video_path, output_path, captions, *
         if plan:
             if plan[0] == "overlay":
                 captioned = os.path.join(os.path.dirname(output_path),
-                                         f"subtitled_{int(time.time())}_{os.path.basename(output_path)}")
+                                         f"subtitled_{_unique_stamp()}_{os.path.basename(output_path)}")
                 also = {"concat_list": plan[1], "output": captioned}
             else:
                 vf, generation_id = plan
@@ -1182,7 +1183,7 @@ def _rebuild_layers(job_id, clip_index, base_path, captions=True):
     text = (hook.get('text') or '').strip()
     if text:
         hooked = os.path.join(os.path.dirname(base_path),
-                              f"hooked_{int(time.time())}_{os.path.basename(base_path)}")
+                              f"hooked_{_unique_stamp()}_{os.path.basename(base_path)}")
         try:
             _, captioned = _hook_with_captions(
                 job_id, clip_index, base_path, hooked, captions,
@@ -1288,7 +1289,7 @@ def _restyle_captions(video_path, transcript, start, end, style,
     auto_caption_clip uses (``subtitled_<ts>_<file>``, so the walk-backs find
     the clean file). Returns the captioned path, or None (no words, failure)."""
     output_dir = os.path.dirname(video_path)
-    generation_id = int(time.time())
+    generation_id = _unique_stamp()
     karaoke = (style or {}).get("style") == "karaoke"
     # Neutral name: the path goes inside an ffmpeg filter string, where an
     # apostrophe from a clip title would close the quote.
@@ -4282,6 +4283,30 @@ def _clip_metadata(job_id):
         return metas[0], json.load(f)
 
 
+def _unique_stamp():
+    """Digits only (filename walkers expect subtitled_<digits>_), unique per call."""
+    return f"{time.time_ns()}{secrets.randbelow(1000):03d}"
+
+
+_clip_metadata_locks = {}
+_clip_metadata_locks_guard = threading.Lock()
+
+
+def update_clip(job_id, index, mutate_fn):
+    """Apply a clip metadata change while holding the project's file lock."""
+    with _clip_metadata_locks_guard:
+        lock = _clip_metadata_locks.setdefault(job_id, threading.Lock())
+    with lock:
+        meta_path, data = _clip_metadata(job_id)
+        clips = data.get("shorts") or []
+        if not isinstance(index, int) or index < 0 or index >= len(clips):
+            raise HTTPException(status_code=404, detail="Clip not found")
+        result = mutate_fn(clips[index], data)
+        data["shorts"] = clips
+        write_json_atomic(meta_path, data, indent=2)
+        return meta_path, data, clips[index], result
+
+
 @app.get("/api/youtube/project/{job_id}")
 async def youtube_project_account(job_id: str):
     """The channel this project posts to (set by its last upload), or None."""
@@ -4403,10 +4428,10 @@ async def youtube_upload_clip(req: YouTubeUploadRequest):
     except Exception:
         pass
     # Re-read before writing: another request may have touched the metadata.
-    meta_path, data = _clip_metadata(req.job_id)
-    data["shorts"][req.clip_index]["youtube"] = record
-    data["youtube_account"] = account   # the project keeps posting to this channel
-    write_json_atomic(meta_path, data, indent=2)
+    def _save_youtube(clip, data):
+        clip["youtube"] = record
+        data["youtube_account"] = account
+    update_clip(req.job_id, req.clip_index, _save_youtube)
     job = jobs.get(req.job_id)
     if job and (job.get("result") or {}).get("clips") and req.clip_index < len(job["result"]["clips"]):
         job["result"]["clips"][req.clip_index]["youtube"] = record
@@ -4426,8 +4451,7 @@ async def set_clip_done(job_id: str, clip_index: int, req: ClipDoneRequest):
     clips = data.get("shorts") or []
     if not (0 <= clip_index < len(clips)):
         raise HTTPException(status_code=404, detail="Clip not found")
-    clips[clip_index]["done"] = bool(req.done)
-    write_json_atomic(meta_path, data, indent=2)
+    update_clip(job_id, clip_index, lambda clip, _data: clip.update({"done": bool(req.done)}))
     job = jobs.get(job_id)
     mem = (job or {}).get("result", {}).get("clips") or []
     if clip_index < len(mem):
@@ -4462,8 +4486,7 @@ async def update_clip_meta(job_id: str, clip_index: int, req: ClipMetaUpdate):
         changes["done"] = bool(req.done)
     if req.rejected is not None:
         changes["rejected"] = bool(req.rejected)
-    clips[clip_index].update(changes)
-    write_json_atomic(meta_path, data, indent=2)
+    update_clip(job_id, clip_index, lambda clip, _data: clip.update(changes))
     job = jobs.get(job_id)
     mem = (job or {}).get("result", {}).get("clips") or []
     if clip_index < len(mem):
@@ -4565,11 +4588,15 @@ async def clip_audio_preview(job_id: str, clip_index: int, req: AudioChainReques
             os.remove(old)
         except OSError:
             pass
-    name = f"audiopreview_{clip_index}_{int(time.time() * 1000)}.wav"
+    name = f"audiopreview_{clip_index}_{uuid.uuid4().hex}.wav"
     try:
         analysis = await asyncio.get_event_loop().run_in_executor(
             None, audio_fx.render, os.path.join(output_dir, base), chain, os.path.join(output_dir, name))
     except Exception as e:
+        try:
+            os.remove(os.path.join(output_dir, name))
+        except OSError:
+            pass
         raise HTTPException(status_code=500, detail=str(e))
     return {"url": f"/videos/{job_id}/{name}", "analysis": analysis}
 
@@ -4581,19 +4608,18 @@ async def clip_audio_apply(job_id: str, clip_index: int, req: AudioChainRequest,
     chain takes the audio layer off)."""
     meta_path, data, clip, output_dir, base = _audio_clip(job_id, clip_index)
     chain = _audio_chain(req.chain)
-    clip["audio_fx"] = {"chain": chain} if chain else None
-    write_json_atomic(meta_path, data, indent=2)
-    name = await _with_audio(job_id, clip_index, base)
+    name = await _with_audio(job_id, clip_index, base, chain)
     if chain and name == base:
         raise HTTPException(status_code=500, detail="The audio chain failed; see the logs.")
     served = await _deliver(request, job_id, name)
     url = f"/videos/{job_id}/{served}"
-    clip["video_url"] = url
-    write_json_atomic(meta_path, data, indent=2)
+    audio_fx_value = {"chain": chain} if chain else None
+    update_clip(job_id, clip_index, lambda target, _data: target.update(
+        {"video_url": url, "audio_fx": audio_fx_value}))
     mem = (jobs.get(job_id) or {}).get("result", {}).get("clips") or []
     if clip_index < len(mem):
-        mem[clip_index].update({"video_url": url, "audio_fx": clip["audio_fx"]})
-    return {"video_url": url, "audio_fx": clip["audio_fx"]}
+        mem[clip_index].update({"video_url": url, "audio_fx": audio_fx_value})
+    return {"video_url": url, "audio_fx": audio_fx_value}
 
 
 def _clip_checks(job_id, clips, index):
@@ -4689,28 +4715,18 @@ async def rewrite_clip_meta(job_id: str, clip_index: int, req: RewriteRequest):
     if not env.get("LLM_CHAIN_JSON"):
         raise HTTPException(status_code=400, detail="No AI model configured (Settings → AI models)")
     import llm_backend
-    saved = os.environ.get("LLM_CHAIN_JSON"), os.environ.get("LLM_SPEND_PATH")
-    os.environ["LLM_CHAIN_JSON"] = env["LLM_CHAIN_JSON"]
-    os.environ["LLM_SPEND_PATH"] = env.get("LLM_SPEND_PATH", "")
     try:
-        result, cost = await asyncio.to_thread(llm_backend.generate_json, prompt, Meta)
+        result, cost = await asyncio.to_thread(
+            llm_backend.generate_json, prompt, Meta, chain_json=env["LLM_CHAIN_JSON"])
     except Exception as e:
         raise HTTPException(status_code=502, detail=str(e)[:300])
-    finally:
-        for k, v in zip(("LLM_CHAIN_JSON", "LLM_SPEND_PATH"), saved):
-            if v is None:
-                os.environ.pop(k, None)
-            else:
-                os.environ[k] = v
     if (req.save_description or req.save_title) and result.get("description"):
         meta_path, data = _clip_metadata(job_id)
-        target = (data.get("shorts") or [])[clip_index]
         changes = {"video_description_for_tiktok": result["description"].strip()[:4500],
                    "video_description_for_instagram": result["description"].strip()[:2200]}
         if req.save_title and result.get("title"):
             changes["video_title_for_youtube_short"] = result["title"].strip()[:100]
-        target.update(changes)
-        write_json_atomic(meta_path, data, indent=2)
+        update_clip(job_id, clip_index, lambda target, _data: target.update(changes))
         mem = (jobs.get(job_id) or {}).get("result", {}).get("clips") or []
         if clip_index < len(mem):
             mem[clip_index].update(changes)
@@ -5428,6 +5444,8 @@ async def edit_clip(
     await _assert_job_owner(request, job)
     if not isinstance(job.get('result'), dict) or 'clips' not in job['result']:
         raise HTTPException(status_code=400, detail="Job result not available")
+    if req.clip_index < 0 or req.clip_index >= len(job['result']['clips']):
+        raise HTTPException(status_code=404, detail="Clip not found")
 
     # Meter the managed Gemini call so it can't be looped for free. Skip only for
     # genuine BYOK (self-host body key) — in cloud, body_key is always None.
@@ -5532,7 +5550,7 @@ async def edit_clip(
                 # restyle) failed on a missing file.
                 if not os.path.exists(safe_output_path) or os.path.getsize(safe_output_path) == 0:
                     raise RuntimeError("the edit produced no video")
-                shutil.move(safe_output_path, output_path)
+                os.replace(safe_output_path, output_path)
 
                 return filter_data
             finally:
@@ -5563,13 +5581,8 @@ async def edit_clip(
         try:
             meta_files = glob.glob(os.path.join(OUTPUT_DIR, req.job_id, "*_metadata.json"))
             if meta_files:
-                with open(meta_files[0], 'r') as f:
-                    meta = json.load(f)
-                shorts = meta.get('shorts', [])
-                if req.clip_index < len(shorts):
-                    shorts[req.clip_index]['video_url'] = new_video_url
-                    meta['shorts'] = shorts
-                    write_json_atomic(meta_files[0], meta, indent=4)
+                update_clip(req.job_id, req.clip_index,
+                            lambda clip, _data: clip.update({'video_url': new_video_url}))
         except Exception as e:
             print(f"⚠️ Failed to update metadata.json: {e}")
 
@@ -5659,7 +5672,7 @@ async def get_clip_transcript(job_id: str, clip_index: int, request: Request):
         raise HTTPException(status_code=400, detail="Transcript not found in metadata")
 
     clips = data.get('shorts', [])
-    if clip_index >= len(clips):
+    if clip_index < 0 or clip_index >= len(clips):
         raise HTTPException(status_code=404, detail="Clip not found")
 
     clip_data = clips[clip_index]
@@ -5921,8 +5934,7 @@ async def upload_caption_frames(job_id: str, clip_index: int, request: Request,
                 raise HTTPException(status_code=400, detail="Invalid or oversized PNG caption frame")
             with open(os.path.join(dest, item["name"]), "wb") as f:
                 f.write(content)
-        old = clip.get("caption_overlay")
-        clip["caption_overlay"] = {
+        overlay = {
             "dir": folder, "fingerprint": fingerprint, "frames": frames, "duration": duration,
             "recipe": recipe, "caption_style": style,
             "caption_style_hash": _caption_overlay_hash(style),
@@ -5930,7 +5942,8 @@ async def upload_caption_frames(job_id: str, clip_index: int, request: Request,
         for name in os.listdir(output_dir):
             if name.startswith(f"capframes_{clip_index}_") and name != folder:
                 shutil.rmtree(os.path.join(output_dir, name), ignore_errors=True)
-        write_json_atomic(meta_files[0], data, indent=2)
+        update_clip(job_id, clip_index,
+                    lambda target, _data: target.update({"caption_overlay": overlay}))
     return {"success": True, "fingerprint": fingerprint}
 
 # Scene-listing builds write stable preview/thumbnail names per job; serialize
@@ -6095,9 +6108,8 @@ async def _rerender_locked(req: RerenderRequest, request: Request, job):
             updates['caption_words_src'] = src_words
         if src_words:
             updates['caption_words'] = _words_for_cut(src_words, segments, transcript) or None
-        clip.update(updates)
-        data['shorts'] = clips
-        write_json_atomic(json_files[0], data, indent=2)
+        update_clip(req.job_id, req.clip_index,
+                    lambda target, _data: target.update(updates))
 
         # Hook, then captions, back on the clean base.
         final_path = await loop.run_in_executor(
@@ -6106,8 +6118,8 @@ async def _rerender_locked(req: RerenderRequest, request: Request, job):
         served_name = await _deliver(request, req.job_id, await _with_audio(req.job_id, req.clip_index, os.path.basename(final_path)))
         new_video_url = f"/videos/{req.job_id}/{served_name}"
         updates['video_url'] = new_video_url
-        clip['video_url'] = new_video_url
-        write_json_atomic(json_files[0], data, indent=2)
+        update_clip(req.job_id, req.clip_index,
+                    lambda target, _data: target.update({'video_url': new_video_url}))
         mem_clips = (job.get('result') or {}).get('clips') or []
         if req.clip_index < len(mem_clips):
             mem_clips[req.clip_index].update(updates)
@@ -6639,9 +6651,8 @@ async def _reframe_locked(req: ReframeRequest, request: Request, job, overrides)
             'crop_overrides': {str(k): v for k, v in overrides.items()},
             'layout_ranges': layout_ranges.read(os.path.join(output_dir, _clean)),
         }
-        clip.update(updates)
-        data['shorts'] = clips
-        write_json_atomic(json_files[0], data, indent=2)
+        update_clip(req.job_id, req.clip_index,
+                    lambda target, _data: target.update(updates))
 
         final_path = await loop.run_in_executor(
             None, _rebuild_layers, req.job_id, req.clip_index,
@@ -6649,8 +6660,8 @@ async def _reframe_locked(req: ReframeRequest, request: Request, job, overrides)
         served_name = await _deliver(request, req.job_id, await _with_audio(req.job_id, req.clip_index, os.path.basename(final_path)))
         new_video_url = f"/videos/{req.job_id}/{served_name}"
         updates['video_url'] = new_video_url
-        clip['video_url'] = new_video_url
-        write_json_atomic(json_files[0], data, indent=2)
+        update_clip(req.job_id, req.clip_index,
+                    lambda target, _data: target.update({'video_url': new_video_url}))
         mem_clips = (job.get('result') or {}).get('clips') or []
         if req.clip_index < len(mem_clips):
             mem_clips[req.clip_index].update(updates)
@@ -6885,7 +6896,7 @@ async def add_subtitles(req: SubtitleRequest, request: Request):
         raise HTTPException(status_code=400, detail="Transcript not found in metadata. Please process a new video.")
         
     clips = data.get('shorts', [])
-    if req.clip_index >= len(clips):
+    if req.clip_index < 0 or req.clip_index >= len(clips):
         raise HTTPException(status_code=404, detail="Clip not found")
         
     clip_data = clips[req.clip_index]
@@ -6950,7 +6961,7 @@ async def add_subtitles(req: SubtitleRequest, request: Request):
         raise HTTPException(status_code=404, detail=f"Video file not found: {input_path}")
 
     # Define outputs
-    generation_id = int(time.time())
+    generation_id = _unique_stamp()
     is_karaoke = req.style == "karaoke"
     srt_filename = f"subs_{req.clip_index}_{generation_id}.{'ass' if is_karaoke else 'srt'}"
     srt_path = os.path.join(output_dir, srt_filename)
@@ -7078,7 +7089,16 @@ async def add_subtitles(req: SubtitleRequest, request: Request):
             data['shorts'] = clips
             
             # Write back
-            write_json_atomic(json_files[0], data, indent=4)
+            def _save_subtitles(target, _data):
+                target.update({"video_url": f"/videos/{req.job_id}/{output_filename}",
+                               "caption_style": caption_style})
+                if caption_words:
+                    target["caption_words"] = caption_words
+                    target["caption_words_src"] = _words_to_source(caption_words, target)
+                else:
+                    target.pop("caption_words", None)
+                    target.pop("caption_words_src", None)
+            update_clip(req.job_id, req.clip_index, _save_subtitles)
             print(f"✅ Metadata updated with subtitled video for clip {req.clip_index}")
     except Exception as e:
         print(f"⚠️ Failed to update metadata.json: {e}")
@@ -7121,7 +7141,7 @@ async def remove_subtitles(req: RemoveSubtitlesRequest, request: Request):
     with open(json_files[0], 'r') as f:
         data = json.load(f)
     clips = data.get('shorts', [])
-    if req.clip_index >= len(clips):
+    if req.clip_index < 0 or req.clip_index >= len(clips):
         raise HTTPException(status_code=404, detail="Clip not found")
 
     filename = os.path.basename(
@@ -7144,9 +7164,8 @@ async def remove_subtitles(req: RemoveSubtitlesRequest, request: Request):
     if req.clip_index < len(job.get('result', {}).get('clips', [])):
         job['result']['clips'][req.clip_index]['video_url'] = new_url
     try:
-        clips[req.clip_index]['video_url'] = new_url
-        data['shorts'] = clips
-        write_json_atomic(json_files[0], data, indent=4)
+        update_clip(req.job_id, req.clip_index,
+                    lambda target, _data: target.update({'video_url': new_url}))
     except Exception as e:
         print(f"⚠️ Failed to update metadata.json: {e}")
 
@@ -7191,7 +7210,7 @@ async def add_hook(req: HookRequest, request: Request):
         data = json.load(f)
         
     clips = data.get('shorts', [])
-    if req.clip_index >= len(clips):
+    if req.clip_index < 0 or req.clip_index >= len(clips):
         raise HTTPException(status_code=404, detail="Clip not found")
         
     clip_data = clips[req.clip_index]
@@ -7232,7 +7251,7 @@ async def add_hook(req: HookRequest, request: Request):
         output_path = input_path
         reservation_id = None
     else:
-        output_filename = f"hooked_{int(time.time())}_{filename}"
+        output_filename = f"hooked_{_unique_stamp()}_{filename}"
         output_path = os.path.join(output_dir, output_filename)
 
         # Map Size to Scale
@@ -7307,7 +7326,13 @@ async def add_hook(req: HookRequest, request: Request):
         if req.clip_index < len(clips):
             clips[req.clip_index]['video_url'] = f"/videos/{req.job_id}/{output_filename}"
             data['shorts'] = clips
-            write_json_atomic(json_files[0], data, indent=4)
+            def _save_hook(target, _data):
+                target["video_url"] = f"/videos/{req.job_id}/{output_filename}"
+                if req.remove:
+                    target.pop("auto_hook", None)
+                else:
+                    target["auto_hook"] = clip_data["auto_hook"]
+            update_clip(req.job_id, req.clip_index, _save_hook)
             print(f"✅ Metadata updated with hook video for clip {req.clip_index}")
     except Exception as e:
         print(f"⚠️ Failed to update metadata.json: {e}")
@@ -7435,7 +7460,8 @@ async def translate_clip(
         if req.clip_index < len(clips):
             clips[req.clip_index]['video_url'] = f"/videos/{req.job_id}/{output_filename}"
             data['shorts'] = clips
-            write_json_atomic(json_files[0], data, indent=4)
+            update_clip(req.job_id, req.clip_index, lambda target, _data: target.update(
+                {"video_url": f"/videos/{req.job_id}/{output_filename}"}))
             print(f"✅ Metadata updated with translated video for clip {req.clip_index}")
     except Exception as e:
         print(f"⚠️ Failed to update metadata.json: {e}")
