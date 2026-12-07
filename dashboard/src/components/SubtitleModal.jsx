@@ -5,6 +5,7 @@ import { apiFetch } from '../lib/api';
 import { alignEditedWords } from '../lib/alignWords';
 import { useWorkspace, useWorkspaceDirty } from '../lib/workspace';
 import { renderCaptionFrames } from '../lib/captionFrames';
+import BusyButton from './BusyButton';
 // The Remotion player is the heaviest part of the bundle: load it when this
 // editor first opens, not with the app.
 const RemotionPreviewLazy = React.lazy(() => import('./RemotionPreview'));
@@ -687,27 +688,26 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
                                 <>
                                     <div className="flex gap-2">
                                         {shell ? (dirty && <button onClick={() => { if (baseline.current) { const parsed = JSON.parse(baseline.current); setEditableText(parsed.text); setCaptions(alignEditedWords(originalCaptions, parsed.text)); restoreStyle(parsed.style); } }} className="btn-quiet btn-sm">revert</button>) : <button onClick={onClose} className="btn-ghost">cancel</button>}
-                                        <button
+                                        <BusyButton
                                             onClick={() => applyThisClip(styleOptions)}
-                                            disabled={isProcessing || applyPending}
+                                            busy={isProcessing && !bulkRunning}
+                                            disabled={applyPending || (isProcessing && bulkRunning)}
+                                            label="apply subtitles"
                                             title={applyPending ? 'a subtitle render is already running for this clip' : undefined}
                                             className="btn-primary flex-1"
-                                        >
-                                            {(isProcessing && !bulkRunning) && <Loader2 size={16} className="animate-spin text-brassink" />}
-                                            {(isProcessing && !bulkRunning) ? 'applying…' : 'apply subtitles'}
-                                        </button>
+                                        />
                                     </div>
                                     {frameProgress && <p className="readout normal-case">preparing exact captions… {frameProgress.done}/{frameProgress.total || '…'}</p>}
                                     {onApplyAll && bulkCount > 1 && (
-                                        <button
+                                        <BusyButton
                                             onClick={() => onApplyAll({ ...styleOptions, captions: null })}
-                                            disabled={isProcessing}
-                                            className="btn-ghost w-full flex items-center justify-center gap-2"
-                                        >
-                                            {bulkRunning
-                                                ? <><Loader2 size={16} className="animate-spin" />applying to all… {bulkProgress.current}/{bulkProgress.total}</>
-                                                : `apply this style to all ${bulkCount} clips`}
-                                        </button>
+                                            busy={!!bulkRunning}
+                                            progress={bulkRunning && bulkProgress?.total ? bulkProgress.current / bulkProgress.total : undefined}
+                                            busyLabel={`applying to clip ${bulkProgress?.current || 0} of ${bulkProgress?.total || bulkCount}…`}
+                                            label={`apply this style to all ${bulkCount} clips`}
+                                            disabled={isProcessing && !bulkRunning}
+                                            className="btn-ghost w-full"
+                                        />
                                     )}
                                     {onApplyAll && bulkCount > 1 && (
                                         <p className="readout normal-case">Also the default for new projects.</p>

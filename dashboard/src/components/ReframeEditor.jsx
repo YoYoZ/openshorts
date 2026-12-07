@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { X, Loader2, Crosshair, RotateCcw, AlertCircle, Play, Pause, Scissors, Merge, ListTree, Wand2, Square } from 'lucide-react';
 import IconButton from './IconButton';
+import BusyButton from './BusyButton';
 import { getApiUrl } from '../config';
 import { apiJson } from '../lib/api';
 import { useWorkspace, useWorkspaceDirty } from '../lib/workspace';
@@ -418,9 +419,13 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
                 </div>
 
                 {loading && (
-                    <div className="flex-1 flex items-center gap-2 text-sm text-muted justify-center">
-                        <Loader2 size={18} className="animate-spin text-brass" />
-                        cutting the clip from source (only the first time per clip)…
+                    <div className="flex-1 min-h-0 p-4 flex flex-col gap-3" aria-label="cutting the clip from source">
+                        <p className="text-sm text-muted">cutting the clip from source (only the first time per clip)…</p>
+                        <div className="flex-1 min-h-[12rem] flex gap-4 animate-pulse">
+                            <div className="flex-1 rounded-input bg-paper3" />
+                            <div className="w-1/3 rounded-input bg-paper3" />
+                        </div>
+                        <div className="h-14 rounded-input bg-paper3 animate-pulse" />
                     </div>
                 )}
                 {error && (
@@ -435,8 +440,9 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
                         {/* viewport + output */}
                         <div className="flex-1 min-h-0 flex gap-4 p-4">
                             <div className="flex-1 min-w-0 flex items-center justify-center">
-                                <div ref={viewRef} className="relative w-full select-none bg-black rounded-input overflow-hidden"
+                            <div ref={viewRef} className="relative w-full select-none bg-black rounded-input overflow-hidden"
                                     style={{ aspectRatio: `${srcAspect}`, maxHeight: '100%', maxWidth: `calc((100vh - 360px) * ${srcAspect})` }}>
+                                    {shell && <span className="absolute z-10 top-2 left-2 rounded bg-black/65 px-2 py-1 text-[10px] lowercase text-white">source · drag the window</span>}
                                     <video ref={videoRef} src={getApiUrl(data.preview_url)} playsInline preload="auto"
                                         onPause={() => setPlaying(false)} onPlay={() => setPlaying(true)}
                                         
@@ -541,10 +547,7 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
                     <div className="flex items-center gap-2">
                         {shell ? (dirty && <button onClick={() => { setOverrides(Object.fromEntries(Object.entries(data.saved_overrides || {}).map(([k, v]) => [Number(k), v]))); setCuts(data.saved_cuts ?? data.auto_cuts ?? data.scenes.slice(1).map((z) => z.start)); setCutsChanged(false); }} className="btn-quiet btn-sm">revert</button>) : <button onClick={onClose} className="btn-quiet btn-sm">cancel</button>}
                         {rendering && <span className="text-xs text-muted">rendering in background</span>}
-                        <button onClick={handleSave} disabled={!canSave || rendering} title={rendering ? 'a re-render is already running for this clip' : undefined} className="btn-primary btn-sm disabled:opacity-40">
-                            {rendering ? <Loader2 size={16} className="animate-spin" /> : null}
-                            apply framing
-                        </button>
+                        <BusyButton onClick={handleSave} disabled={!canSave} busy={rendering} label="apply framing" busyLabel="applying…" title={rendering ? 'a re-render is already running for this clip' : undefined} className="btn-primary btn-sm disabled:opacity-40" />
                     </div>
                 </div>
             </div>

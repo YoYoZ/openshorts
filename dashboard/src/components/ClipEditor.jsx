@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { getApiUrl } from '../config';
 import IconButton from './IconButton';
+import BusyButton from './BusyButton';
 import { apiFetch, apiJson, QuotaError, openQuotaWall } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { useWorkspace, useWorkspaceDirty } from '../lib/workspace';
@@ -154,7 +155,6 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
     const [renderedSegments, setRenderedSegments] = useState(null);
     const [previewUrl, setPreviewUrl] = useState(null);
     const [rendering, setRendering] = useState(false);
-    const [renderSeconds, setRenderSeconds] = useState(0);
     const [renderError, setRenderError] = useState(null);
     const [confirmClose, setConfirmClose] = useState(false);
     const [wordRange, setWordRange] = useState(null);
@@ -963,13 +963,6 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
     });
 
     // ---- re-render ----------------------------------------------------------
-    useEffect(() => {
-        if (!rendering) return undefined;
-        setRenderSeconds(0);
-        const t = setInterval(() => setRenderSeconds((s) => s + 1), 1000);
-        return () => clearInterval(t);
-    }, [rendering]);
-
     const doRender = async () => {
         if (!canRender) return;
         setRendering(true);
@@ -1312,7 +1305,7 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
                 {/* ---- column 1 · source ---- */}
                 {sourceOpen && (
                     <div className="flex-1 min-w-0 flex flex-col min-h-0 gap-2">
-                        <p className="eyebrow shrink-0">Source</p>
+                        <p className="eyebrow shrink-0">source</p>
                         {/* The black hugs the picture instead of the column: a wide
                             box around a short 16:9 frame is exactly the dead space
                             this layout set out to remove. */}
@@ -1726,11 +1719,7 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
                         )}
                         <div className="flex gap-2">
                             {shell ? (dirty && <button className="btn-quiet btn-sm" onClick={() => { dispatch({ type: 'commit', segments: (renderedSegments || segments).map((s) => ({ ...s })), select: 0 }); setFraming(renderedFraming); }}>revert</button>) : <button className="btn-ghost" onClick={() => (rendering ? onClose() : dirty ? setConfirmClose(true) : onClose())}>{rendering ? 'close' : dirty ? 'cancel' : 'close'}</button>}
-                            <button className="btn-primary flex-1 flex items-center justify-center gap-2" disabled={!canRender || !dirty} onClick={doRender}>
-                                {rendering
-                                    ? (<><Loader2 size={16} className="animate-spin text-brassink" /> re-rendering… {renderSeconds}s</>)
-                                    : 'apply trim'}
-                            </button>
+                            <BusyButton className="btn-primary flex-1" busy={rendering} label="apply trim" busyLabel="applying…" disabled={!canRender || !dirty} onClick={doRender} />
                         </div>
                         {shell && <p className="text-[11px] text-muted mt-1">{needsSourcePath ? 'full re-frame from source' : 'fast recut'}</p>}
                         {onCreated && (

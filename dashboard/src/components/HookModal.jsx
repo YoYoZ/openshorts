@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { useWorkspace, useWorkspaceDirty } from '../lib/workspace';
 import { useClipDraft } from '../lib/clipDraft';
-import { Loader2 } from 'lucide-react';
+import BusyButton from './BusyButton';
 // The Remotion player is the heaviest part of the bundle: load it when this
 // editor first opens, not with the app.
 const RemotionPreviewLazy = React.lazy(() => import('./RemotionPreview'));
@@ -365,7 +365,7 @@ export default function HookModal({ inline = false, shell = false, onHookOverlay
 
                     <div className="flex gap-2 mt-5 shrink-0">
                         {shell ? (dirty && <button onClick={() => { const v = initial.current; setText(v.text); setPosition(v.position); setY(v.y); setSize(v.size); setStyle(v.style); setFont(v.font); setEntranceAnimation(v.entranceAnimation); setDisplayDuration(v.displayDuration); }} className="btn-quiet btn-sm">revert</button>) : <button onClick={onClose} className="btn-ghost">cancel</button>}
-                        <button
+                        <BusyButton
                             onClick={() => {
                                 try {
                                     localStorage.setItem('os_hook_prefs', JSON.stringify({
@@ -378,20 +378,19 @@ export default function HookModal({ inline = false, shell = false, onHookOverlay
                                     remotion: hookConfig,
                                 });
                             }}
-                            disabled={isProcessing || applyPending || !text.trim()}
+                            busy={isProcessing}
+                            disabled={applyPending || !text.trim()}
+                            label="apply hook"
                             title={applyPending ? 'a hook render is already running for this clip' : undefined}
                             className="btn-primary flex-1"
-                        >
-                            {isProcessing && <Loader2 size={16} className="animate-spin text-brassink" />}
-                            {isProcessing ? 'applying…' : 'apply hook'}
-                        </button>
+                        />
                     </div>
                     {onApplyAll && bulkCount > 1 && (() => {
                         const running = !!bulkProgress?.running;
                         const finished = !running && bulkProgress?.total > 0 && bulkProgress.current === bulkProgress.total;
                         return (
                             <div className="mt-2 shrink-0">
-                                <button
+                                <BusyButton
                                     type="button"
                                     onClick={() => {
                                         try {
@@ -401,21 +400,14 @@ export default function HookModal({ inline = false, shell = false, onHookOverlay
                                         } catch { /* ignore */ }
                                         onApplyAll({ position, y: position === 'custom' ? y : undefined, size, style, font: effectiveFont, remotion: hookConfig });
                                     }}
-                                    disabled={running || isProcessing}
+                                    busy={running}
+                                    progress={running && bulkProgress?.total ? bulkProgress.current / bulkProgress.total : undefined}
+                                    busyLabel={`applying to clip ${bulkProgress?.current || 0} of ${bulkProgress?.total || bulkCount}…`}
+                                    label={`apply this style to all ${bulkCount} clips`}
+                                    disabled={isProcessing && !running}
                                     className="btn-ghost w-full"
                                     title="Each clip keeps its own hook text; this look also becomes the default for new projects."
-                                >
-                                    {running && <Loader2 size={16} className="animate-spin text-brass" />}
-                                    {running
-                                        ? `applying to clip ${bulkProgress.current} of ${bulkProgress.total}…`
-                                        : `apply this style to all ${bulkCount} clips`}
-                                </button>
-                                {running && (
-                                    <div className="mt-2 h-1 rounded-full bg-paper3 overflow-hidden">
-                                        <div className="h-full bg-brass transition-[width] duration-500"
-                                            style={{ width: `${(bulkProgress.current / bulkProgress.total) * 100}%` }} />
-                                    </div>
-                                )}
+                                />
                                 {finished && bulkProgress.errors > 0 && (
                                     <p className="text-xs text-danger mt-1">{bulkProgress.errors} clip(s) failed.</p>
                                 )}

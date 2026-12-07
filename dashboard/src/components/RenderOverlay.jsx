@@ -83,7 +83,7 @@ export function RenderProgressBar({ jobId, clipIndex }) {
     }, [jobId, clipIndex]);
     if (!op) return null;
     return (
-        <div className="absolute inset-x-0 bottom-0 h-0.5 bg-paper3" aria-label={`${op.kind} progress`}>
+        <div className="absolute inset-x-0 bottom-0 h-1.5 bg-paper3" aria-label={`${op.kind} progress`}>
             <div className="h-full bg-brass transition-[width] duration-500"
                 style={{ width: `${op.pct != null ? Math.max(3, op.pct) : 3}%` }} />
         </div>

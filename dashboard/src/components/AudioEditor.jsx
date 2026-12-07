@@ -4,6 +4,7 @@ import { getApiUrl } from '../config';
 import { apiFetch } from '../lib/api';
 import { SliderField, ToggleChip } from './TypographyControls';
 import IconButton from './IconButton';
+import BusyButton from './BusyButton';
 import { useWorkspace, useWorkspaceDirty } from '../lib/workspace';
 
 // Workspace "Audio" tab: find clipping, build an effect chain from built-in
@@ -372,10 +373,7 @@ export default function AudioEditor({ jobId, clipIndex, onApplied, shell = false
                         <button type="button" onClick={() => run('preview')} disabled={!!busy || !chain.length} className="btn-ghost flex-1 py-2 text-sm">
                             {busy === 'preview' ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />} preview
                         </button>
-                        <button type="button" onClick={() => run('apply')} disabled={!!busy || rendering || !chain.length || (!dirty && !!info)} title={rendering ? 'an audio render is already running for this clip' : undefined} className="btn-primary flex-1 py-2 text-sm">
-                            {busy === 'apply' ? <Loader2 size={14} className="animate-spin" /> : null}
-                            apply audio
-                        </button>
+                        <BusyButton type="button" onClick={() => run('apply')} busy={busy === 'apply'} disabled={!!busy || rendering || !chain.length || (!dirty && !!info)} label="apply audio" title={rendering ? 'an audio render is already running for this clip' : undefined} className="btn-primary flex-1 py-2 text-sm" />
                     </div>
                     {!chain.length && info?.chain?.length > 0 && (
                         <button type="button" onClick={() => run('apply')} disabled={!!busy || rendering} className="btn-danger btn-sm w-full mt-2">
