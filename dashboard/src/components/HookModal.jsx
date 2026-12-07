@@ -98,7 +98,7 @@ export default function HookModal({ inline = false, shell = false, onHookOverlay
 
     // Build hook config for Remotion preview
     const hookConfig = {
-        text: text || 'Enter your text...',
+        text: text || 'enter your text…',
         position,
         y,
         size,
@@ -172,7 +172,7 @@ export default function HookModal({ inline = false, shell = false, onHookOverlay
                                         paddingRight: '12px'
                                     }}
                                 >
-                                    {text || "Enter your text..."}
+                                    {text || 'enter your text…'}
                                 </div>
                             </div>
                         </>
@@ -199,7 +199,7 @@ export default function HookModal({ inline = false, shell = false, onHookOverlay
                                 onChange={(e) => setText(e.target.value)}
                                 rows={inline ? 3 : 4}
                                 className="input-field resize-none"
-                                placeholder="Enter text that will stop the scroll..."
+                                placeholder="enter text that will stop the scroll…"
                             />
                         </div>
 
@@ -382,7 +382,7 @@ export default function HookModal({ inline = false, shell = false, onHookOverlay
                             className="btn-primary flex-1"
                         >
                             {isProcessing && <Loader2 size={16} className="animate-spin text-brassink" />}
-                            {isProcessing ? 'saving...' : (burnedHook ? 'update hook' : 'add hook')}
+                            {isProcessing ? 'applying…' : (burnedHook ? 'update hook' : 'add hook')}
                         </button>
                     </div>
                     {onApplyAll && bulkCount > 1 && (() => {

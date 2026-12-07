@@ -587,7 +587,7 @@ function App() {
     const keys = {
       ' ': 'play', k: 'play', j: 'back', l: 'fwd', o: 'ok', s: 'safe', h: 'before',
     };
-    const tabKeys = { 1: 'trim', 2: 'frame', 3: 'subs', 4: 'hook', 5: 'audio', 6: 'check' };
+    const tabKeys = { 1: 'trim', 2: 'frame', 3: 'subs', 4: 'hook', 5: 'audio', 6: 'check', 7: 'clip' };
     const onKey = (e) => {
       if (e.defaultPrevented) return;   // an editor already handled this key
       const t = e.target;
@@ -1485,7 +1485,7 @@ function App() {
     clearPendingJob();
     setStatus('processing');
     setJobError('');
-    setLogs(["Starting process..."]);
+    setLogs(["starting process…"]);
     setJobProgress(null);
     setLogTimes([Date.now() / 1000]);
     setResults(null);
@@ -1943,9 +1943,9 @@ function App() {
             </div>
             <button
               onClick={() => goToTab('settings')}
-              className="btn-quiet px-3 py-1.5 text-xs shrink-0 w-full sm:w-auto"
+              className="btn-quiet btn-sm shrink-0 w-full sm:w-auto"
             >
-              Go to Settings
+              go to settings
             </button>
           </div>
         )}
@@ -2386,19 +2386,19 @@ function App() {
                   {results?.clips?.length > 0 && status === 'complete' && (
                     <div className="flex flex-wrap items-center gap-2">
                       <button type="button" onClick={() => setShowProjectLogs((v) => !v)}
-                        className={`btn-ghost px-3 py-1.5 text-xs ${showProjectLogs ? 'border-brass text-ink' : ''}`}>
+                        className={`btn-ghost btn-sm ${showProjectLogs ? 'border-brass text-ink' : ''}`}>
                         <Terminal size={13} /> logs
                       </button>
-                      <button type="button" onClick={copyAllMeta} className="btn-ghost px-3 py-1.5 text-xs"
+                      <button type="button" onClick={copyAllMeta} className="btn-ghost btn-sm"
                         title="Copy #, name and description of every clip (rejected ones left out)">
                         {copiedAll ? <><Check size={13} className="text-ok" />copied</> : <><Copy size={13} />copy all</>}
                       </button>
-                      <button onClick={handleDownloadAll} disabled={downloadingAll} className="btn-ghost px-3 py-1.5 text-xs" title="Download all clips as a ZIP">
-                        {downloadingAll ? <><Loader2 size={13} className="animate-spin" />zipping…</> : <><Download size={13} />Download all</>}
+                      <button onClick={handleDownloadAll} disabled={downloadingAll} className="btn-ghost btn-sm" title="download all clips as a ZIP">
+                        {downloadingAll ? <><Loader2 size={13} className="animate-spin" />zipping…</> : <><Download size={13} />download all</>}
                       </button>
                       {results.clips.length > 1 && (
-                        <button onClick={() => setShowScheduleWeek(true)} className="btn-primary px-4 py-1.5 text-xs">
-                          <Calendar size={13} /> Schedule week
+                        <button onClick={() => setShowScheduleWeek(true)} className="btn-primary btn-sm">
+                          <Calendar size={13} /> schedule week
                         </button>
                       )}
                     </div>
@@ -2527,15 +2527,15 @@ function App() {
                 {selectedIdx.size > 0 && (
                   <div className="shrink-0 flex flex-wrap items-center gap-2 mx-4 sm:mx-6 mt-3 px-3 py-2 rounded-input bg-paper3 border border-brass/40 text-xs">
                     <span className="text-ink2 mr-auto">{selectedIdx.size} selected</span>
-                    <button type="button" disabled={bulkBusy} onClick={() => bulkMeta({ done: true })} className="btn-ghost px-2.5 py-1 text-xs">
+                    <button type="button" disabled={bulkBusy} onClick={() => bulkMeta({ done: true })} className="btn-ghost btn-sm">
                       <Check size={12} /> mark done
                     </button>
                     {clipFilter === 'rejected' ? (
-                      <button type="button" disabled={bulkBusy} onClick={() => bulkMeta({ rejected: false })} className="btn-ghost px-2.5 py-1 text-xs">
+                      <button type="button" disabled={bulkBusy} onClick={() => bulkMeta({ rejected: false })} className="btn-ghost btn-sm">
                         <RotateCcw size={12} /> restore
                       </button>
                     ) : (
-                      <button type="button" disabled={bulkBusy} onClick={() => bulkMeta({ rejected: true })} className="btn-ghost px-2.5 py-1 text-xs">
+                      <button type="button" disabled={bulkBusy} onClick={() => bulkMeta({ rejected: true })} className="btn-ghost btn-sm">
                         <X size={12} /> reject
                       </button>
                     )}
@@ -2544,10 +2544,10 @@ function App() {
                         .filter(({ index }) => selectedIdx.has(index))
                         .sort((a, b) => a.index - b.index)
                         .map(({ clip, index }) => ({ ...clip, _index: index })))}
-                      className="btn-primary px-2.5 py-1 text-xs">
+                      className="btn-primary btn-sm">
                       <Calendar size={12} /> schedule selected
                     </button>
-                    <button type="button" onClick={() => setSelectedIdx(new Set())} className="text-muted hover:text-ink2 px-1" aria-label="clear selection">
+                    <button type="button" onClick={() => setSelectedIdx(new Set())} className="btn-icon" aria-label="clear selection" title="clear selection">
                       <X size={14} />
                     </button>
                     {bulkBusy && <Loader2 size={14} className="animate-spin text-brass" />}
@@ -2617,8 +2617,8 @@ function App() {
                         />
                         {status === 'complete' && (
                           <button type="button" onClick={() => openWorkspace(activeIdx)}
-                            className="btn-ghost w-full mt-3 py-2 text-xs">
-                            Open in workspace · keyboard shortcuts
+                            className="btn-ghost btn-sm w-full mt-3">
+                            open in workspace
                           </button>
                         )}
                       </div>
@@ -2662,15 +2662,15 @@ function App() {
           <div className="flex gap-3">
             <button
               onClick={() => setShowKeyModal(false)}
-              className="btn-ghost flex-1 px-4 py-2 text-sm"
+              className="btn-ghost btn-sm flex-1"
             >
-              Cancel
+              cancel
             </button>
             <button
               onClick={() => { setShowKeyModal(false); goToTab('settings'); }}
-              className="btn-primary flex-1 px-4 py-2 text-sm"
+              className="btn-primary btn-sm flex-1"
             >
-              Go to Settings
+              go to settings
             </button>
           </div>
         }
@@ -2710,14 +2710,14 @@ function App() {
         const clip = results.clips[focusIdx];
         const chk = clipChecks[focusIdx];
         const tabs = [
-          ['trim', 'Trim', '1', !!clip.recipe, false],
-          ['frame', 'Framing', '2', !!(clip.recipe?.framing || (clip.crop_overrides && Object.keys(clip.crop_overrides).length)), false],
-          ['subs', 'Subtitles', '3', !!(clip.caption_style || clip.caption_words), false],
-          ['hook', 'Hook', '4', !!clip.auto_hook?.text, false],
-          ['audio', 'Audio', '5', !!clip.audio_fx?.chain?.length, false],
-          ['check', 'Check', '6', !!chk && !chk.fail && !chk.warn, !!(chk?.fail || chk?.warn)],
+          ['trim', 'trim', '1', !!clip.recipe, false],
+          ['frame', 'framing', '2', !!(clip.recipe?.framing || (clip.crop_overrides && Object.keys(clip.crop_overrides).length)), false],
+          ['subs', 'subtitles', '3', !!(clip.caption_style || clip.caption_words), false],
+          ['hook', 'hook', '4', !!clip.auto_hook?.text, false],
+          ['audio', 'audio', '5', !!clip.audio_fx?.chain?.length, false],
+          ['check', 'check', '6', !!chk && !chk.fail && !chk.warn, !!(chk?.fail || chk?.warn)],
           // Title, description and publishing: after the edit, not before it.
-          ['clip', 'Clip', null, false, false],
+          ['clip', 'clip', '7', false, false],
         ];
         const backToClip = () => setWsTab('clip');
         return (
@@ -2725,13 +2725,13 @@ function App() {
           <ClipDraftProvider jobId={jobId} clipIndex={focusIdx}>
           <div className="fixed inset-0 z-40 app-bg flex flex-col animate-fade">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 sm:px-4 py-2.5 glass-bar shrink-0">
-              <button type="button" onClick={() => setFocusIdx(null)} className="btn-ghost px-3 py-1.5 text-xs" title="back to the clip list (Esc)">
+              <button type="button" onClick={() => setFocusIdx(null)} className="btn-ghost btn-sm" title="back to the clip list (Esc)">
                 <X size={14} /> close
               </button>
               <span className="readout text-xs text-muted hidden sm:inline">
                 clip #{focusIdx + 1}{pos >= 0 ? ` · ${pos + 1} of ${visibleClips.length}` : ''} · {clipStatus(clip).replace('todo', 'to edit')}
               </span>
-              <nav role="tablist" aria-label="Clip editing" className="relative flex items-center gap-1 overflow-x-auto order-last sm:order-none w-full sm:w-auto sm:mx-auto">
+              <nav role="tablist" aria-label="clip editing" className="relative flex items-center gap-1 overflow-x-auto order-last sm:order-none w-full sm:w-auto sm:mx-auto">
                 <RenderProgressBar jobId={jobId} clipIndex={focusIdx} />
                 {tabs.map(([id, label, key, isDone, warn]) => {
                   const on = wsTab === id;
@@ -2756,11 +2756,11 @@ function App() {
                   const nextId = i < 0 ? flow[0] : flow[i + 1];
                   const nextTab = tabs.find(([id]) => id === nextId);
                   return i === flow.length - 1 ? (
-                    <button type="button" onClick={() => { void (async () => { await toggleClipDone(focusIdx, true); stepFocus(1); setWsTab('trim'); })(); }} disabled={pos < 0 || pos >= visibleClips.length - 1} className="btn-primary px-3 py-1.5 text-xs disabled:opacity-40" title={pos < 0 || pos >= visibleClips.length - 1 ? 'last clip' : 'mark done and move to the next clip'}>
+                    <button type="button" onClick={() => { void (async () => { await toggleClipDone(focusIdx, true); stepFocus(1); setWsTab('trim'); })(); }} disabled={pos < 0 || pos >= visibleClips.length - 1} className="btn-primary btn-sm disabled:opacity-40" title={pos < 0 || pos >= visibleClips.length - 1 ? 'last clip' : 'mark done and move to the next clip'}>
                       done · next clip → <ChevronRight size={14} />
                     </button>
                   ) : nextTab ? (
-                    <button type="button" onClick={() => setWsTab(nextId)} className="btn-primary px-3 py-1.5 text-xs"
+                    <button type="button" onClick={() => setWsTab(nextId)} className="btn-primary btn-sm"
                       title={`go to ${nextTab[1]} (${nextTab[2]})`}>
                       {nextTab[1]} <ChevronRight size={14} />
                     </button>
@@ -2771,12 +2771,12 @@ function App() {
                   title={clip.done ? 'marked done: click to reopen' : 'mark this clip done'}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-input border text-xs transition-colors ${clip.done
                     ? 'border-ok bg-ok/15 text-ok' : 'border-rule2 text-ink2 hover:border-ok/60 hover:text-ok'}`}>
-                  <Check size={14} /> {clip.done ? 'Done' : 'Mark done'}
+                  <Check size={14} /> {clip.done ? 'done' : 'mark done'}
                 </button>
-                <button type="button" onClick={() => stepFocus(-1)} disabled={pos <= 0} className="btn-ghost px-2.5 py-1.5 text-xs" title="previous clip (←)">
+                <button type="button" onClick={() => stepFocus(-1)} disabled={pos <= 0} className="btn-ghost btn-sm" title="previous clip (←)">
                   <ChevronLeft size={14} /> prev
                 </button>
-                <button type="button" onClick={() => stepFocus(1)} disabled={pos < 0 || pos >= visibleClips.length - 1} className="btn-ghost px-2.5 py-1.5 text-xs" title="next clip (→)">
+                <button type="button" onClick={() => stepFocus(1)} disabled={pos < 0 || pos >= visibleClips.length - 1} className="btn-ghost btn-sm" title="next clip (→)">
                   next <ChevronRight size={14} />
                 </button>
               </div>

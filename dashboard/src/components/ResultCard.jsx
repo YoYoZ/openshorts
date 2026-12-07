@@ -1208,7 +1208,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                             className={QUIET_BTN}
                         >
                             <Scissors size={16} className="text-muted group-hover:text-brass transition-colors shrink-0" />
-                            <><StepNo n={1} done={stepDone.trim} />edit clip</>
+                            <><StepNo n={1} done={stepDone.trim} />trim</>
                         </button>
                     )}
 
@@ -1219,7 +1219,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                             className={QUIET_BTN}
                         >
                             <Crosshair size={16} className="text-muted group-hover:text-brass transition-colors shrink-0" />
-                            <><StepNo n={2} done={stepDone.frame} />reframing</>
+                            <><StepNo n={2} done={stepDone.frame} />framing</>
                         </button>
                     )}
 
@@ -1238,7 +1238,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                         className={QUIET_BTN}
                     >
                         {isHooking ? <Loader2 size={16} className="animate-spin text-brass shrink-0" /> : <Wand2 size={16} className="text-muted group-hover:text-brass transition-colors shrink-0" />}
-                        {isHooking ? 'saving…' : <><StepNo n={4} done={stepDone.hook} />edit hook</>}
+                        {isHooking ? 'applying…' : <><StepNo n={4} done={stepDone.hook} />hook</>}
                     </button>
 
                     <button
@@ -1248,7 +1248,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                         title="pre-publish checklist: length, format, sound, safe zones, title"
                     >
                         <ClipboardCheck size={16} className="text-muted group-hover:text-brass transition-colors shrink-0" />
-                        <StepNo n={5} done={!!checks && !checks.fail && !checks.warn} />
+                        <StepNo n={6} done={!!checks && !checks.fail && !checks.warn} />
                         <ChecksBadge summary={checks} className="absolute top-1 right-1.5 text-[9px]" />
                         check
                     </button>
@@ -1306,7 +1306,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                         title={done ? 'marked as finished, click to reopen' : 'mark this clip as finished'}
                     >
                         <Check size={16} className="shrink-0" />
-                        {done ? 'done' : 'ok'}
+                        done
                     </button>
                 </div>
             </div>

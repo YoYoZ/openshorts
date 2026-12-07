@@ -295,9 +295,9 @@ export default function AudioEditor({ jobId, clipIndex, onApplied, shell = false
                             <div className="rounded-input border border-warn/40 bg-warn/5 p-3 text-sm text-ink2 space-y-2">
                                 <p className="flex items-center gap-2"><AlertTriangle size={14} className="text-warn" /> This clip clips: the loud parts are flattened and sound distorted.</p>
                                 <div className="flex flex-wrap gap-2">
-                                    <button type="button" onClick={() => suggested(false)} className="btn-primary px-3 py-1.5 text-xs"><Wand2 size={12} /> suggested fix</button>
+                                    <button type="button" onClick={() => suggested(false)} className="btn-primary btn-sm"><Wand2 size={12} /> suggested fix</button>
                                     {declipPlugin && (
-                                        <button type="button" onClick={() => suggested(true)} className="btn-ghost px-3 py-1.5 text-xs">
+                                        <button type="button" onClick={() => suggested(true)} className="btn-ghost btn-sm">
                                             <Wand2 size={12} /> suggested fix with {declipPlugin.name}
                                         </button>
                                     )}
@@ -340,9 +340,9 @@ export default function AudioEditor({ jobId, clipIndex, onApplied, shell = false
                                     {s.type === 'plugin' ? s.name : specs[s.name]?.label || s.name}
                                     {s.type === 'plugin' && <span className="readout ml-2">plugin</span>}
                                 </span>
-                                <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="p-1 text-muted hover:text-ink disabled:opacity-30" aria-label="move up"><ArrowUp size={13} /></button>
-                                <button type="button" onClick={() => move(i, 1)} disabled={i === chain.length - 1} className="p-1 text-muted hover:text-ink disabled:opacity-30" aria-label="move down"><ArrowDown size={13} /></button>
-                                <button type="button" onClick={() => setChain((c) => c.filter((_, j) => j !== i))} className="p-1 text-muted hover:text-danger" aria-label="remove"><Trash2 size={13} /></button>
+                                <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="btn-icon disabled:opacity-30" aria-label="move up" title="move up"><ArrowUp size={13} /></button>
+                                <button type="button" onClick={() => move(i, 1)} disabled={i === chain.length - 1} className="btn-icon disabled:opacity-30" aria-label="move down" title="move down"><ArrowDown size={13} /></button>
+                                <button type="button" onClick={() => setChain((c) => c.filter((_, j) => j !== i))} className="btn-icon hover:text-danger" aria-label="remove" title="remove"><Trash2 size={13} /></button>
                             </div>
                             {s.type === 'plugin'
                                 ? <PluginParams step={s} onParams={(params) => update(i, { params })} />

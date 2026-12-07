@@ -229,6 +229,14 @@
   }
   .btn-danger:hover { background: color-mix(in oklab, var(--color-danger) 12%, transparent); }
 
+  .btn-sm {
+    @apply px-3 py-1.5 text-xs;
+  }
+
+  .btn-icon {
+    @apply p-1.5 rounded-input text-muted hover:text-ink hover:bg-paper3;
+  }
+
   .badge-ok, .badge-warn, .badge-danger, .badge-brass, .badge-float {
     font-family: var(--font-mono);
     font-size: 10.5px;
@@ -253,7 +261,7 @@
 
   /* narrow phones: tighter pill padding so CTA labels stay on one line */
   @media (max-width: 379px) {
-    .btn-primary, .btn-ghost { padding-left: 1rem; padding-right: 1rem; }
+    .btn-primary:not(.btn-sm), .btn-ghost:not(.btn-sm) { padding-left: 1rem; padding-right: 1rem; }
   }
 
   /* Touch: 44px is the Apple/WCAG hit-target floor. The quiet/danger pills sit

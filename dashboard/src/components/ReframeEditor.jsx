@@ -407,7 +407,7 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
                         <h2 className="text-base font-medium text-ink lowercase">framing</h2>
                         {clipTitle && <p className="text-xs text-muted truncate">{clipTitle}</p>}
                     </div>
-                    <button onClick={onClose} className="p-1.5 hover:bg-paper3 rounded-input transition-colors">
+                    <button onClick={onClose} className="btn-icon transition-colors" aria-label="close editor" title="close editor">
                         <X size={18} className="text-muted" />
                     </button>
                 </div>
@@ -471,7 +471,7 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
 
                         {/* transport + zone controls */}
                         <div className="px-4 pb-2 flex flex-wrap items-center gap-2 text-xs">
-                            <button onClick={togglePlay} className="btn-ghost px-2.5 py-1.5" title="play / pause (space)">
+                            <button onClick={togglePlay} className="btn-ghost btn-sm" title="play / pause (space)">
                                 {playing ? <Pause size={14} /> : <Play size={14} />}
                             </button>
                             <span className="readout text-ink2 w-28">{fmt(t, true)} / {fmt(duration)}</span>
@@ -492,17 +492,17 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
                                     className="w-28 accent-[color:var(--color-accent)]" title="zoom" />
                             )}
                             <span className="w-px h-4 bg-[color:var(--color-rule-2)] mx-1" />
-                            <button type="button" onClick={splitAtPlayhead} className="btn-ghost px-2.5 py-1.5" title="cut at the playhead (S)">
+                            <button type="button" onClick={splitAtPlayhead} className="btn-ghost btn-sm" title="cut at the playhead (S)">
                                 <Scissors size={13} /> cut
                             </button>
                             <button type="button" disabled={selCut === null}
                                 onClick={() => mergeAt(selCut)}
-                                className="btn-ghost px-2.5 py-1.5 disabled:opacity-30"
+                                className="btn-ghost btn-sm disabled:opacity-30"
                                 title={selCut === null ? 'click a cut on the timeline first' : 'remove the selected cut, joining its two zones (Delete)'}>
                                 <Merge size={13} /> merge
                             </button>
                             {curMode !== 'auto' && (
-                                <button type="button" onClick={() => setMode(cur, 'auto')} className="p-1 text-muted hover:text-brass" title="back to automatic">
+                                <button type="button" onClick={() => setMode(cur, 'auto')} className="btn-icon hover:text-brass" aria-label="back to automatic" title="back to automatic">
                                     <RotateCcw size={13} />
                                 </button>
                             )}
@@ -536,9 +536,9 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
                             : `${zones.length} zones · ${adjusted} with a chosen layout${cutsChanged ? ' · cuts changed' : ''}`}
                     </span>
                     <div className="flex items-center gap-2">
-                        <button onClick={onClose} className="btn-quiet py-2 px-4 text-sm">cancel</button>
+                        <button onClick={onClose} className="btn-quiet btn-sm">cancel</button>
                         {rendering && <span className="text-xs text-muted">rendering in background</span>}
-                        <button onClick={handleSave} disabled={!canSave || rendering} title={rendering ? 'a re-render is already running for this clip' : undefined} className="btn-primary py-2 px-4 text-sm disabled:opacity-40">
+                        <button onClick={handleSave} disabled={!canSave || rendering} title={rendering ? 'a re-render is already running for this clip' : undefined} className="btn-primary btn-sm disabled:opacity-40">
                             {rendering ? <Loader2 size={16} className="animate-spin" /> : null}
                             apply framing
                         </button>

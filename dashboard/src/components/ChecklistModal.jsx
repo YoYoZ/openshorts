@@ -62,10 +62,10 @@ export default function ChecklistModal({ inline = false, isOpen, onClose, jobId,
                             {data.summary.ok} fine
                         </span>
                     )}
-                    <button type="button" onClick={load} disabled={loading} className="btn-ghost px-3 py-1.5 text-xs">
+                    <button type="button" onClick={load} disabled={loading} className="btn-ghost btn-sm">
                         {loading ? <Loader2 size={12} className="animate-spin" /> : <RotateCcw size={12} />} re-check
                     </button>
-                    {!inline && <button type="button" onClick={onClose} className="btn-primary px-3 py-1.5 text-xs">close</button>}
+                    {!inline && <button type="button" onClick={onClose} className="btn-primary btn-sm">close</button>}
                 </div>
             )}>
             {error && <p className="text-sm text-danger">{error}</p>}

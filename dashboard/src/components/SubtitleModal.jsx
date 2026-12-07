@@ -431,7 +431,7 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
                     {captionsLoading ? (
                         <div className="flex items-center gap-2 text-muted">
                             <Loader2 size={16} className="animate-spin" />
-                            <span className="text-sm lowercase">Loading preview...</span>
+                            <span className="text-sm lowercase">loading preview…</span>
                         </div>
                     ) : useRemotionPreview ? (
                         <RemotionPreview
@@ -590,7 +590,7 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
                                         rows={5}
                                         dir="auto"
                                         className="input-field resize-none leading-relaxed animate-fade"
-                                        placeholder="Edit subtitle text..."
+                                        placeholder="edit subtitle text…"
                                     />
                                 )}
                             </div>
@@ -693,7 +693,7 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
                                             className="btn-primary flex-1"
                                         >
                                             {(isProcessing && !bulkRunning) && <Loader2 size={16} className="animate-spin text-brassink" />}
-                                            {(isProcessing && !bulkRunning) ? 'generating...' : 'apply to this clip'}
+                                            {(isProcessing && !bulkRunning) ? 'applying…' : 'apply to this clip'}
                                         </button>
                                     </div>
                                     {frameProgress && <p className="readout normal-case">preparing exact captions… {frameProgress.done}/{frameProgress.total || '…'}</p>}
@@ -743,7 +743,7 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
                             dir="auto"
                             spellCheck
                             className="input-field resize-none leading-relaxed text-[15px] flex-1 min-h-[240px]"
-                            placeholder="Edit subtitle text..."
+                            placeholder="edit subtitle text…"
                         />
                         <p className="text-[11px] text-muted mt-2 shrink-0 leading-snug">
                             Fix words here; timing follows the spoken audio. Apply renders the clip with this text.
