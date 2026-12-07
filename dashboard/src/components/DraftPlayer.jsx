@@ -10,7 +10,10 @@ export default function DraftPlayer({ overlay }) {
     const ref = useRef(null);
     const seeded = useRef(false);
     const fps = 30;
-    const duration = Math.max(1, data.duration || data.segments.reduce((n, s) => n + s.end - s.start, 0));
+    // The segments are the live edit (Trim pushes them as you change them);
+    // data.duration is the length of the last render and goes stale.
+    const segTotal = data.segments.reduce((n, s) => n + s.end - s.start, 0);
+    const duration = Math.max(1, segTotal || data.duration);
     const frames = Math.max(1, Math.floor(duration * fps));
     const inputProps = useMemo(() => ({ ...data, durationInFrames: frames, fps }), [data, frames]);
     useEffect(() => subscribe((time) => { const p = ref.current; if (p && Math.abs(p.getCurrentFrame() / fps - time) > .12) p.seekTo(Math.round(time * fps)); }), [subscribe]);
