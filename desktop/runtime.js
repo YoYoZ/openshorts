@@ -110,6 +110,11 @@ const SETUP_LOG = path.join(DATA, 'logs', 'setup.log');
 function setupLog(line) {
   try {
     fs.mkdirSync(path.dirname(SETUP_LOG), { recursive: true });
+    if (fs.existsSync(SETUP_LOG) && fs.statSync(SETUP_LOG).size > 5 * 1024 * 1024) {
+      const previousLog = path.join(path.dirname(SETUP_LOG), 'setup.prev.log');
+      fs.rmSync(previousLog, { force: true });
+      fs.renameSync(SETUP_LOG, previousLog);
+    }
     fs.appendFileSync(SETUP_LOG, `${new Date().toISOString()} ${line}\n`);
   } catch { /* logging must never stop the install */ }
 }

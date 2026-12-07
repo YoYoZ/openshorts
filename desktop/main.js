@@ -17,6 +17,7 @@ const runtime = require('./runtime');
 const DIST = path.join(runtime.SRC, 'dashboard', 'dist');
 const CONFIG_PATH = path.join(app.getPath('userData'), 'config.json');
 const LOG_DIR = path.join(app.getPath('userData'), 'logs');
+const BACKEND_PID = path.join(app.getPath('userData'), 'backend.pid');
 
 // Paths the dashboard calls on the backend (everything else is static files).
 const API_PREFIXES = ['/api/', '/videos/', '/video/', '/thumbnails', '/gallery', '/health', '/mcp'];
@@ -56,6 +57,7 @@ let backend = null;
 let backendPort = 0;
 let uiPort = 0;
 let quitting = false;
+let starting = false;
 
 // ---- config ----------------------------------------------------------------
 
@@ -86,6 +88,7 @@ function freePort() {
 }
 
 async function startBackend() {
+  await removeOrphanedBackend();
   const cfg = readConfig();
   fs.mkdirSync(cfg.outputDir, { recursive: true });
   migrateLegacyProjects(cfg);
@@ -96,7 +99,14 @@ async function startBackend() {
   const pathKey = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') || 'PATH';
   const withFfmpegOnPath = () => (runtime.ffmpegDir()
     ? { [pathKey]: runtime.ffmpegDir() + path.delimiter + (process.env[pathKey] || '') } : {});
-  const log = fs.createWriteStream(path.join(LOG_DIR, 'backend.log'), { flags: 'w' });
+  const logPath = path.join(LOG_DIR, 'backend.log');
+  const previousLog = path.join(LOG_DIR, 'backend.prev.log');
+  if (fs.existsSync(logPath)) {
+    try { fs.rmSync(previousLog, { force: true }); fs.renameSync(logPath, previousLog); } catch (e) {
+      console.error('could not rotate backend.log:', e);
+    }
+  }
+  const log = fs.createWriteStream(logPath, { flags: 'w' });
   backend = spawn(runtime.pythonPath(), ['-m', 'uvicorn', '--app-dir', runtime.SRC, 'app:app',
     '--host', '127.0.0.1', '--port', String(backendPort)], {
     cwd: runtime.WORK_DIR,
@@ -120,17 +130,35 @@ async function startBackend() {
       ...withFfmpegOnPath(),
     },
   });
+  fs.writeFileSync(BACKEND_PID, String(backend.pid));
   backend.stdout.pipe(log);
   backend.stderr.pipe(log);
   const proc = backend;
   backend.on('exit', (code) => {
+    try { if (fs.readFileSync(BACKEND_PID, 'utf8') === String(proc.pid)) fs.rmSync(BACKEND_PID, { force: true }); } catch {}
     if (backend === proc) backend = null;
-    if (!quitting && !proc.stopping && win && code !== null && code !== 0) {
+    if (!quitting && !starting && !proc.stopping && win && code !== null && code !== 0) {
       dialog.showErrorBox('Backend stopped',
         `The processing server exited (code ${code}). See ${path.join(LOG_DIR, 'backend.log')}`);
     }
   });
-  await waitForBackend();
+  starting = true;
+  try { await waitForBackend(); } finally { starting = false; }
+}
+
+async function removeOrphanedBackend() {
+  if (!fs.existsSync(BACKEND_PID)) return;
+  const pid = fs.readFileSync(BACKEND_PID, 'utf8').trim();
+  if (!/^\d+$/.test(pid)) { fs.rmSync(BACKEND_PID, { force: true }); return; }
+  if (process.platform === 'win32') {
+    const result = await new Promise((resolve) => execFile('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'],
+      { windowsHide: true, encoding: 'utf8' }, (error, stdout) => resolve(error ? '' : stdout)));
+    const row = /^"([^"]+)","(\d+)"/m.exec(result);
+    if (row && row[2] === pid && ['python.exe', 'pythonw.exe'].includes(row[1].toLowerCase())) {
+      await new Promise((resolve) => execFile('taskkill', ['/PID', pid, '/T', '/F'], { windowsHide: true }, resolve));
+    }
+  }
+  fs.rmSync(BACKEND_PID, { force: true });
 }
 
 function waitForBackend(timeoutMs = 90000) {
@@ -159,9 +187,12 @@ function stopBackend() {
   return new Promise((resolve) => {
     const proc = backend;
     backend = null;
-    if (!proc || proc.exitCode !== null) return resolve();
+    if (!proc || proc.exitCode !== null) { fs.rmSync(BACKEND_PID, { force: true }); return resolve(); }
     proc.stopping = true;  // a deliberate stop: no "Backend stopped" dialog
-    execFile('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { windowsHide: true }, () => resolve());
+    execFile('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { windowsHide: true }, () => {
+      fs.rmSync(BACKEND_PID, { force: true });
+      resolve();
+    });
   });
 }
 
@@ -211,6 +242,9 @@ function serveStatic(req, res) {
 function startUiServer() {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
+      if (![`127.0.0.1:${uiPort}`, `localhost:${uiPort}`].includes(req.headers.host)) {
+        res.writeHead(403); return res.end();
+      }
       if (API_PREFIXES.some((p) => req.url.startsWith(p))) return proxy(req, res);
       return serveStatic(req, res);
     });
@@ -284,15 +318,15 @@ async function createWindow() {
     allowClose = true;
     win.close();
   });
-  win.loadURL(SPLASH);
+  win.loadURL(SPLASH).catch((e) => console.error('could not load splash:', e));
 
   // External links open in the real browser, never in this window.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (!url.startsWith(`http://127.0.0.1:${uiPort}`)) shell.openExternal(url);
+    if (!url.startsWith(`http://127.0.0.1:${uiPort}`)) shell.openExternal(url).catch((e) => console.error('could not open external URL:', e));
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e, url) => {
-    if (!url.startsWith(`http://127.0.0.1:${uiPort}`)) { e.preventDefault(); shell.openExternal(url); }
+    if (!url.startsWith(`http://127.0.0.1:${uiPort}`)) { e.preventDefault(); shell.openExternal(url).catch((err) => console.error('could not open external URL:', err)); }
   });
   // F5 reloads, F12 opens devtools (debugging), as in a browser.
   win.webContents.on('before-input-event', (e, input) => {
@@ -304,14 +338,14 @@ async function createWindow() {
   try {
     // The UI server is already up (app.whenReady): show the real UI at once;
     // it waits for the engine itself ("starting engine…").
-    win.loadURL(appUrl());
+    win.loadURL(appUrl()).catch((e) => console.error('could not load app URL:', e));
     // First launch only: the Python setup takes minutes, so it gets the
     // splash with its progress lines, and the UI comes back when it is done.
     let setupShown = false;
     await runtime.ensurePython(async (text) => {
       if (!setupShown) {
         setupShown = true;
-        await win.loadURL(SPLASH).catch(() => {});
+        await win.loadURL(SPLASH).catch((e) => console.error('could not load splash:', e));
       }
       const safe = JSON.stringify(String(text).slice(0, 160));
       win.webContents.executeJavaScript(
@@ -319,7 +353,7 @@ async function createWindow() {
         + `document.body.innerText = 'setting up AutoShortsCut (first launch)\\n\\n' + ${safe}`).catch(() => {});
     });
     await startBackend();
-    if (setupShown) win.loadURL(appUrl());
+    if (setupShown) win.loadURL(appUrl()).catch((e) => console.error('could not load app URL:', e));
   } catch (err) {
     dialog.showErrorBox('Could not start', `${err.message}\nLogs: ${runtime.SETUP_LOG} and ${path.join(LOG_DIR, 'backend.log')}`);
     app.quit();
@@ -347,10 +381,10 @@ ipcMain.handle('config:set', async (_e, cfg) => {
   const next = { ...readConfig(), ...cfg };
   for (const key of ['outputDir', 'uploadDir']) fs.mkdirSync(next[key], { recursive: true });
   writeConfig(next);
-  win.loadURL(SPLASH);
+  win.loadURL(SPLASH).catch((e) => console.error('could not load splash:', e));
   await stopBackend();
   await startBackend();
-  win.loadURL(appUrl());
+  win.loadURL(appUrl()).catch((e) => console.error('could not load app URL:', e));
   return next;
 });
 
@@ -380,7 +414,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     await startUiServer();
     await createWindow();
-  });
+  }).catch((e) => console.error('app startup failed:', e));
   app.on('before-quit', async (e) => {
     if (quitting) return;
     quitting = true;
