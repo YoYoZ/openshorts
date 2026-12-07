@@ -131,7 +131,7 @@ export default function RecentProjects({ activeJobId, onOpen, onDeleted }) {
                                         type="button"
                                         onClick={(e) => { e.stopPropagation(); window.desktop.openProjectFolder(p.job_id); }}
                                         title="open project folder"
-                                        className="shrink-0 p-1 rounded text-muted opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-ink hover:bg-paper3"
+                                        className="shrink-0 p-1 rounded text-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-ink hover:bg-paper3"
                                     >
                                         <FolderOpen size={12} />
                                     </button>
@@ -141,7 +141,7 @@ export default function RecentProjects({ activeJobId, onOpen, onDeleted }) {
                                         type="button"
                                         onClick={(e) => remove(e, p)}
                                         title="delete this project"
-                                        className="shrink-0 p-1 rounded text-muted opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-danger hover:bg-danger/10"
+                                        className="shrink-0 p-1 rounded text-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-danger hover:bg-danger/10"
                                     >
                                         <Trash2 size={12} />
                                     </button>

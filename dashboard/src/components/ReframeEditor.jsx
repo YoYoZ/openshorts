@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { X, Loader2, Crosshair, RotateCcw, AlertCircle, Play, Pause, Scissors, Merge, ListTree, Wand2, Square } from 'lucide-react';
+import IconButton from './IconButton';
 import { getApiUrl } from '../config';
 import { apiJson } from '../lib/api';
 import { useWorkspace, useWorkspaceDirty } from '../lib/workspace';
@@ -409,9 +410,9 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
                         <h2 className="text-base font-medium text-ink lowercase">framing</h2>
                         {clipTitle && <p className="text-xs text-muted truncate">{clipTitle}</p>}
                     </div>
-                    {!shell && <button onClick={onClose} className="btn-icon transition-colors" aria-label="close editor" title="close editor">
+                    {!shell && <IconButton onClick={onClose} label="close editor" className="transition-colors">
                         <X size={18} className="text-muted" />
-                    </button>}
+                    </IconButton>}
                 </div>
 
                 {loading && (

@@ -66,5 +66,5 @@ export default function DraftPlayer({ overlay }) {
         if (!seeded.current) { p.seekTo(Math.min(frames - 1, Math.round(timeRef.current * fps))); seeded.current = true; }
         return () => p.removeEventListener('frameupdate', onFrame);
     }, [frames, setTime, timeRef]);
-    return <div ref={boxRef} className="relative w-full h-full max-h-full max-w-full mx-auto bg-black rounded-card overflow-hidden"><Player ref={ref} component={ClipDraft} inputProps={inputProps} durationInFrames={frames} fps={fps} compositionWidth={1080} compositionHeight={1920} controls loop style={{ width: '100%', height: '100%' }} />{overlay}</div>;
+    return <div ref={boxRef} className="relative w-full h-full max-h-full max-w-full mx-auto bg-black rounded-card overflow-hidden"><Player ref={ref} component={ClipDraft} inputProps={inputProps} durationInFrames={frames} fps={fps} compositionWidth={1080} compositionHeight={1920} controls loop={false} style={{ width: '100%', height: '100%' }} />{overlay}</div>;
 }

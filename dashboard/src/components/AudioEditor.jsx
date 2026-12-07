@@ -3,6 +3,7 @@ import { Loader2, Plus, Trash2, ArrowUp, ArrowDown, Wand2, Play, AlertTriangle, 
 import { getApiUrl } from '../config';
 import { apiFetch } from '../lib/api';
 import { SliderField, ToggleChip } from './TypographyControls';
+import IconButton from './IconButton';
 import { useWorkspace, useWorkspaceDirty } from '../lib/workspace';
 
 // Workspace "Audio" tab: find clipping, build an effect chain from built-in
@@ -342,9 +343,9 @@ export default function AudioEditor({ jobId, clipIndex, onApplied, shell = false
                                     {s.type === 'plugin' ? s.name : specs[s.name]?.label || s.name}
                                     {s.type === 'plugin' && <span className="readout ml-2">plugin</span>}
                                 </span>
-                                <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="btn-icon disabled:opacity-30" aria-label="move up" title="move up"><ArrowUp size={13} /></button>
-                                <button type="button" onClick={() => move(i, 1)} disabled={i === chain.length - 1} className="btn-icon disabled:opacity-30" aria-label="move down" title="move down"><ArrowDown size={13} /></button>
-                                <button type="button" onClick={() => setChain((c) => c.filter((_, j) => j !== i))} className="btn-icon hover:text-danger" aria-label="remove" title="remove"><Trash2 size={13} /></button>
+                                <IconButton type="button" label="move up" onClick={() => move(i, -1)} disabled={i === 0} className="disabled:opacity-30"><ArrowUp size={13} /></IconButton>
+                                <IconButton type="button" label="move down" onClick={() => move(i, 1)} disabled={i === chain.length - 1} className="disabled:opacity-30"><ArrowDown size={13} /></IconButton>
+                                <IconButton type="button" label="remove" onClick={() => setChain((c) => c.filter((_, j) => j !== i))} className="hover:text-danger"><Trash2 size={13} /></IconButton>
                             </div>
                             {s.type === 'plugin'
                                 ? <PluginParams step={s} onParams={(params) => update(i, { params })} />

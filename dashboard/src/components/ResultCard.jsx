@@ -3,6 +3,7 @@ import { Download, Share2, Instagram, Youtube, Video, AlertCircle, Loader2, Copy
 import { getApiUrl } from '../config';
 import { apiFetch } from '../lib/api';
 import RenderOverlay from './RenderOverlay';
+import IconButton from './IconButton';
 import SubtitleModal from './SubtitleModal';
 import HookModal from './HookModal';
 import ChecklistModal, { ChecksBadge } from './ChecklistModal';
@@ -989,12 +990,6 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                         onPlay && onPlay(clip.start + currentTime);
                     }}
                     onPause={() => onPause && onPause()}
-                    onEnded={() => {
-                        if (!focus && videoRef.current) {
-                            videoRef.current.currentTime = 0;
-                            videoRef.current.play();
-                        }
-                    }}
                 />
                 {/* YouTube Shorts UI covers these areas (approximate): top bar,
                     the action buttons on the right, title/channel at the bottom. */}
@@ -1009,7 +1004,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                 {showBefore && prevVideoUrl && (
                     <span className="absolute bottom-14 left-1/2 -translate-x-1/2 z-[6] badge-warn bg-black/70">before</span>
                 )}
-                <div className="absolute top-3 right-3 z-[7] flex flex-col gap-1.5 opacity-0 group-hover/video:opacity-100 focus-within:opacity-100 transition-opacity">
+                <div className="absolute top-3 right-3 z-[7] flex flex-col gap-1.5 opacity-0 group-hover/video:opacity-100 group-focus-within/video:opacity-100 transition-opacity">
                     {onOpenFocus && (
                         <button type="button" title="open in workspace" onClick={() => onOpenFocus(index)}
                             className="p-1.5 rounded-full bg-black/70 text-white/80 hover:text-white"><Maximize2 size={13} /></button>
@@ -1076,12 +1071,12 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                             <textarea value={desc} onChange={(e) => setDesc(e.target.value)} rows={focus ? 5 : 3}
                                 className="input-field text-xs" placeholder="description (with hashtags)" />
                             <div className="flex items-center gap-2">
-                                <button type="button" onClick={() => saveMeta()} disabled={metaBusy === 'rewrite'} className="btn-primary px-3 py-1.5 text-xs">
-                                    {metaBusy === 'save' ? <Loader2 size={12} className="animate-spin" /> : null} done
-                                </button>
                                 <span className="text-[11px] text-muted">{metaBusy === 'save' ? 'saving…' : metaDirty ? 'unsaved' : 'saved automatically'}</span>
                                 <button type="button" onClick={rewriteMeta} disabled={!!metaBusy} className="ml-auto text-xs text-brass hover:underline inline-flex items-center gap-1">
                                     {metaBusy === 'rewrite' ? <Loader2 size={12} className="animate-spin" /> : <Wand2 size={12} />} rewrite with AI
+                                </button>
+                                <button type="button" onClick={() => saveMeta()} disabled={metaBusy === 'rewrite'} className="btn-ghost btn-sm">
+                                    {metaBusy === 'save' ? <Loader2 size={12} className="animate-spin" /> : null} done
                                 </button>
                             </div>
                         </div>
@@ -1142,13 +1137,13 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                                 {clip.video_title_for_youtube_short || "Viral Short Video"}
                             </p>
                         )}
-                        <button
+                        <IconButton
+                            label="copy YouTube title"
                             onClick={() => handleCopy('youtube', (inlineMeta ? title : clip.video_title_for_youtube_short) || "Viral Short Video")}
-                            aria-label="copy youtube title"
-                            className="p-1 rounded-full text-muted hover:text-brass transition-colors shrink-0"
+                            className="rounded-full transition-colors shrink-0"
                         >
                             {copied === 'youtube' ? <Check size={14} className="text-ok" /> : <Copy size={14} />}
-                        </button>
+                        </IconButton>
                     </div>
 
                     {/* In the workspace there is a whole column of room: show the
@@ -1167,13 +1162,13 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                                 {clip.video_description_for_tiktok || clip.video_description_for_instagram}
                             </p>
                         )}
-                        <button
+                        <IconButton
+                            label="copy caption"
                             onClick={() => handleCopy('caption', (inlineMeta ? desc : (clip.video_description_for_tiktok || clip.video_description_for_instagram)))}
-                            aria-label="copy caption"
-                            className="p-1 rounded-full text-muted hover:text-brass transition-colors shrink-0"
+                            className="rounded-full transition-colors shrink-0"
                         >
                             {copied === 'caption' ? <Check size={14} className="text-ok" /> : <Copy size={14} />}
-                        </button>
+                        </IconButton>
                     </div>
 
                     {inlineMeta && (
@@ -1237,7 +1232,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                         disabled={busy}
                         className={QUIET_BTN}
                     >
-                        {isHooking ? <Loader2 size={16} className="animate-spin text-brass shrink-0" /> : <Wand2 size={16} className="text-muted group-hover:text-brass transition-colors shrink-0" />}
+                        {isHooking ? <Loader2 size={16} className="animate-spin text-brass shrink-0" /> : <Type size={16} className="text-muted group-hover:text-brass transition-colors shrink-0" />}
                         {isHooking ? 'applying…' : <><StepNo n={4} done={stepDone.hook} />hook</>}
                     </button>
 

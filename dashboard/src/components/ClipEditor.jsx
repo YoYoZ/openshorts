@@ -6,6 +6,7 @@ import {
     PanelLeft, PanelLeftClose, Film,
 } from 'lucide-react';
 import { getApiUrl } from '../config';
+import IconButton from './IconButton';
 import { apiFetch, apiJson, QuotaError, openQuotaWall } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { useWorkspace, useWorkspaceDirty } from '../lib/workspace';
@@ -1292,14 +1293,12 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
                             <button className="btn-ghost btn-sm" onClick={() => setConfirmClose(false)}>keep editing</button>
                         </div>
                     ) : (
-                        <button
+                        <IconButton
                             onClick={() => (rendering ? onClose() : dirty ? setConfirmClose(true) : onClose())}
-                            className="btn-icon"
-                            aria-label="close editor"
-                            title="close editor"
+                            label="close editor"
                         >
                             <X size={18} />
-                        </button>
+                        </IconButton>
                     )}
                 </div>
             </div>}
@@ -1561,8 +1560,8 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
                             <div className="flex items-center justify-between mb-2">
                                 <p className="eyebrow">Segments · {segments.length}/{limits.max_segments}</p>
                                 <div className="flex items-center gap-1">
-                                    <button className="btn-icon disabled:opacity-45" disabled={!state.past.length} onClick={() => dispatch({ type: 'undo' })} aria-label="undo" title="undo"><Undo2 size={14} /></button>
-                                    <button className="btn-icon disabled:opacity-45" disabled={!state.future.length} onClick={() => dispatch({ type: 'redo' })} aria-label="redo" title="redo"><Redo2 size={14} /></button>
+                                    <IconButton className="disabled:opacity-45" label="undo" disabled={!state.past.length} onClick={() => dispatch({ type: 'undo' })}><Undo2 size={14} /></IconButton>
+                                    <IconButton className="disabled:opacity-45" label="redo" disabled={!state.future.length} onClick={() => dispatch({ type: 'redo' })}><Redo2 size={14} /></IconButton>
                                 </div>
                             </div>
                             <div className="space-y-2">
@@ -1614,12 +1613,12 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
                                         </div>
                                         <div className="flex items-center gap-1 mt-2">
                                             {sourceOpen && (
-                                                <button className="btn-icon" onClick={(e) => { e.stopPropagation(); dispatch({ type: 'select', index: i }); seekSource(seg.start); }} aria-label="show this segment in the source monitor" title="show this segment in the source monitor"><Film size={13} /></button>
+                                                <IconButton onClick={(e) => { e.stopPropagation(); dispatch({ type: 'select', index: i }); seekSource(seg.start); }} label="show this segment in the source monitor"><Film size={13} /></IconButton>
                                             )}
-                                            <button className="btn-icon disabled:opacity-45" disabled={i === 0} onClick={(e) => { e.stopPropagation(); moveSegment(i, -1); }} aria-label="move up" title="move up"><ChevronUp size={13} /></button>
-                                            <button className="btn-icon disabled:opacity-45" disabled={i === segments.length - 1} onClick={(e) => { e.stopPropagation(); moveSegment(i, 1); }} aria-label="move down" title="move down"><ChevronDown size={13} /></button>
-                                            <button className="btn-icon disabled:opacity-45" disabled={seg.end - seg.start < minSeg * 2 || segments.length >= limits.max_segments} onClick={(e) => { e.stopPropagation(); splitSegment(i); }} aria-label="split segment" title="split segment"><Scissors size={13} /></button>
-                                            <button className="btn-icon hover:text-danger disabled:opacity-45 ml-auto" disabled={segments.length <= 1} onClick={(e) => { e.stopPropagation(); deleteSegment(i); }} aria-label="delete segment" title="delete segment"><Trash2 size={13} /></button>
+                                            <IconButton className="disabled:opacity-45" disabled={i === 0} onClick={(e) => { e.stopPropagation(); moveSegment(i, -1); }} label="move up"><ChevronUp size={13} /></IconButton>
+                                            <IconButton className="disabled:opacity-45" disabled={i === segments.length - 1} onClick={(e) => { e.stopPropagation(); moveSegment(i, 1); }} label="move down"><ChevronDown size={13} /></IconButton>
+                                            <IconButton className="disabled:opacity-45" disabled={seg.end - seg.start < minSeg * 2 || segments.length >= limits.max_segments} onClick={(e) => { e.stopPropagation(); splitSegment(i); }} label="split segment"><Scissors size={13} /></IconButton>
+                                            <IconButton className="hover:text-danger disabled:opacity-45 ml-auto" disabled={segments.length <= 1} onClick={(e) => { e.stopPropagation(); deleteSegment(i); }} label="delete segment"><Trash2 size={13} /></IconButton>
                                         </div>
                                         {outOfRange(seg) && (
                                             <p className="text-[11px] text-danger mt-1.5 lowercase">outside the original range — the source video is gone</p>
