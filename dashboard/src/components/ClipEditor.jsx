@@ -159,6 +159,17 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
     const selectionAnchorRef = useRef(null);
     const wordDragRef = useRef(false);
     const wordDragMovedRef = useRef(false);
+    const dragAnchorRef = useRef(null);
+    // A drag ends wherever the button is released, not only over a word:
+    // otherwise moving to the action buttons keeps extending the selection.
+    useEffect(() => {
+        // The click that follows the release still sees `moved`; after it, clear it
+        // so a drag released off the words does not swallow the next click.
+        const end = () => { wordDragRef.current = false; setTimeout(() => { wordDragMovedRef.current = false; }, 0); };
+        window.addEventListener('pointerup', end);
+        window.addEventListener('pointercancel', end);
+        return () => { window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); };
+    }, []);
     const [playhead, setPlayhead] = useState(0);
     const [showSource, setShowSource] = useState(() => {
         try { return localStorage.getItem(HIDE_SOURCE_KEY) !== '1'; } catch { return true; }
@@ -1038,6 +1049,7 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
     const selectedWord = wordRange && wordRange[0] === wordRange[1] ? words[wordRange[0]] : null;
     const selectedWordIndex = wordRange?.[0] ?? -1;
     const pickWord = useCallback((index, e) => {
+        // The click that ends a drag keeps the dragged range.
         if (wordDragMovedRef.current) { wordDragMovedRef.current = false; wordDragRef.current = false; return; }
         const w = words[index];
         if (!w) return;
@@ -1067,9 +1079,11 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
         if (range) seekSource(words[range[0]].s);
     }, [words, wordRange, seekSource]);
     const extendWordRange = useCallback((index) => {
-        if (!wordDragRef.current || selectionAnchorRef.current === null) return;
+        const a = dragAnchorRef.current;
+        if (!wordDragRef.current || a === null || (index === a && !wordDragMovedRef.current)) return;
         wordDragMovedRef.current = true;
-        setWordRange([Math.min(selectionAnchorRef.current, index), Math.max(selectionAnchorRef.current, index)]);
+        selectionAnchorRef.current = a;
+        setWordRange([Math.min(a, index), Math.max(a, index)]);
     }, []);
     const selectRange = wordRange && wordRange[0] !== wordRange[1]
         ? { start: words[wordRange[0]]?.s, end: words[wordRange[1]]?.e }
@@ -1401,7 +1415,7 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
                                     selectedWordEndIndex={wordRange?.[1] ?? -1}
                                     selected={selected}
                                     onPick={pickWord}
-                                    onDragStart={(index) => { selectionAnchorRef.current = index; wordDragMovedRef.current = false; wordDragRef.current = true; setWordRange([index, index]); seekSource(words[index].s); }}
+                                    onDragStart={(index) => { dragAnchorRef.current = index; wordDragMovedRef.current = false; wordDragRef.current = true; }}
                                     onDragEnd={() => { wordDragRef.current = false; }}
                                     onExtend={extendWordRange}
                                 />
@@ -1937,10 +1951,10 @@ const TranscriptChunk = React.memo(function TranscriptChunk({
                         key={`${w.s}-${offset + i}`}
                         data-anchor={i === anchorAt ? '1' : undefined}
                         data-active={isActive ? '1' : undefined}
-                        onPointerDown={(e) => { if (e.button === 0) onDragStart(globalIndex); }}
+                        onPointerDown={(e) => { if (e.button === 0 && !e.shiftKey && !e.altKey) onDragStart(globalIndex); }}
                         onPointerEnter={() => onExtend(globalIndex)}
                         onPointerUp={onDragEnd}
-                        onClick={(e) => { onDragEnd(); onPick(globalIndex, e); }}
+                        onClick={(e) => onPick(globalIndex, e)}
                         title={`${fmt(w.s)} – ${fmt(w.e)}`}
                         className={`px-1 py-0.5 rounded text-xs transition-colors ${
                             isSel ? 'bg-brass text-brassink'
