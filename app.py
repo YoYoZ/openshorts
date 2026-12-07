@@ -3437,6 +3437,37 @@ def _upload_url_base(request):
     return os.environ.get("PUBLIC_API_URL", "").rstrip("/") or str(request.base_url).rstrip("/")
 
 
+# Draft-player diagnostics: the dashboard posts the recent player history
+# when the preview goes black or a decoder fails, so a rare preview bug can be
+# read afterwards. Self-host only; one line per report, file capped at 2 MB.
+CLIENT_LOG_MAX_BYTES = 2 * 1024 * 1024
+
+
+@app.post("/api/client-log")
+async def client_log(request: Request):
+    if BILLING_ENABLED:
+        raise HTTPException(status_code=404, detail="Not found")
+    body = await request.body()
+    if len(body) > 64 * 1024:
+        raise HTTPException(status_code=413, detail="Too large")
+    try:
+        payload = json.loads(body or b"{}")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Bad JSON")
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Bad JSON")
+    path = os.path.join(os.path.dirname(os.path.abspath(OUTPUT_DIR)), "client_incidents.log")
+    try:
+        if os.path.exists(path) and os.path.getsize(path) > CLIENT_LOG_MAX_BYTES:
+            os.replace(path, path + ".1")
+        line = json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), **payload}, ensure_ascii=False)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass
+    return {"ok": True}
+
+
 @app.post("/api/uploads")
 async def create_upload(request: Request):
     """Reserve an upload slot. Body (JSON, optional): {"filename": "..."}."""
