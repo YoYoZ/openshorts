@@ -35,6 +35,34 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 // showing frames when the one above it ends. Premounting (`premountFor`) is
 // not used: with @remotion/media it showed wrong or black frames.
 const LEAD = 15;
+
+// One segment's Video. `volume` and `onError` must keep their identity across
+// renders: the composition re-renders every frame, and a new volume function
+// each frame makes @remotion/media reset its canvas (the picture flickers to
+// black during plain playback).
+const SegmentVideo: React.FC<{
+  src: string; seg: Seg; index: number; lead: number; fps: number; muted?: boolean; style: React.CSSProperties;
+}> = ({ src, seg, index, lead, fps, muted, style }) => {
+  const volume = React.useCallback((f: number) => (f < lead ? 0 : 1), [lead]);
+  const onError = React.useCallback((err: Error) => {
+    const message = String(err?.message || err).slice(0, 300);
+    diag("media-error", { seg: index, message });
+    reportDiag("media-error", { seg: index, start: seg.start, end: seg.end, message });
+    return undefined;
+  }, [index, seg.start, seg.end]);
+  return (
+    <Video
+      src={src}
+      trimBefore={Math.round(seg.start * fps) - lead}
+      trimAfter={Math.round(seg.end * fps)}
+      muted={muted}
+      volume={muted ? 0 : lead > 0 ? volume : 1}
+      onError={onError}
+      style={style}
+    />
+  );
+};
+
 const Source: React.FC<{
   src: string; segments: Seg[]; fps: number; crop: Rect; muted?: boolean; filter?: string;
 }> = ({ src, segments, fps, crop, muted, filter }) => {
@@ -45,33 +73,20 @@ const Source: React.FC<{
         const frames = Math.max(1, Math.round((s.end - s.start) * fps));
         const from = cursor;
         cursor += frames;
-        const startFrame = Math.round(s.start * fps);
         // Lead-in: never before the composition start nor before the source start.
-        const lead = i === 0 ? 0 : Math.min(LEAD, from, startFrame);
+        const lead = i === 0 ? 0 : Math.min(LEAD, from, Math.round(s.start * fps));
         return (
           <Sequence key={i} from={from - lead} durationInFrames={frames + lead} layout="none">
-            <Video
-              src={src}
-              trimBefore={startFrame - lead}
-              trimAfter={Math.round(s.end * fps)}
-              muted={muted}
-              volume={muted ? 0 : (f: number) => (f < lead ? 0 : 1)}
-              onError={(err: Error) => {
-                diag("media-error", { seg: i, message: String(err?.message || err).slice(0, 300) });
-                reportDiag("media-error", { seg: i, start: s.start, end: s.end, message: String(err?.message || err).slice(0, 300) });
-                return undefined;
-              }}
-              style={{
-                position: "absolute",
-                zIndex: segments.length - i,
-                width: `${100 / crop.w}%`,
-                height: `${100 / crop.h}%`,
-                left: `${(-crop.x / crop.w) * 100}%`,
-                top: `${(-crop.y / crop.h) * 100}%`,
-                objectFit: "fill",
-                filter,
-              }}
-            />
+            <SegmentVideo src={src} seg={s} index={i} lead={lead} fps={fps} muted={muted} style={{
+              position: "absolute",
+              zIndex: segments.length - i,
+              width: `${100 / crop.w}%`,
+              height: `${100 / crop.h}%`,
+              left: `${(-crop.x / crop.w) * 100}%`,
+              top: `${(-crop.y / crop.h) * 100}%`,
+              objectFit: "fill",
+              filter,
+            }} />
           </Sequence>
         );
       })}

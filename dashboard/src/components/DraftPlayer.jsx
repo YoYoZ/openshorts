@@ -42,11 +42,15 @@ export default function DraftPlayer({ overlay }) {
             const videos = box.querySelectorAll('video').length;
             let max = 0;
             try {
-                ctx.clearRect(0, 0, 16, 9);
-                canvases.forEach((c) => ctx.drawImage(c, 0, 0, 16, 9));
-                if (videos) box.querySelectorAll('video').forEach((v) => { try { ctx.drawImage(v, 0, 0, 16, 9); } catch { /* not ready */ } });
-                const d = ctx.getImageData(0, 0, 16, 9).data;
-                for (let i = 0; i < d.length; i += 4) max = Math.max(max, d[i], d[i + 1], d[i + 2]);
+                // Each layer separately: a segment warming up underneath is
+                // allowed to be blank; black means every layer is black.
+                const layers = [...canvases, ...box.querySelectorAll('video')];
+                for (const c of layers) {
+                    ctx.clearRect(0, 0, 16, 9);
+                    try { ctx.drawImage(c, 0, 0, 16, 9); } catch { continue; }
+                    const d = ctx.getImageData(0, 0, 16, 9).data;
+                    for (let i = 0; i < d.length; i += 4) max = Math.max(max, d[i], d[i + 1], d[i + 2]);
+                }
             } catch { return; }
             blackTicks = max < 8 ? blackTicks + 1 : 0;
             if (blackTicks === 4) reportDiag('black', { frame: p.getCurrentFrame(), playing: p.isPlaying(), canvases: canvases.length, videos, frames });
