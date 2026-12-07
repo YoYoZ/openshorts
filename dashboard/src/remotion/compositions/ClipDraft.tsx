@@ -38,9 +38,7 @@ const Source: React.FC<{
         const from = cursor;
         cursor += frames;
         return (
-          // Premount so the next segment's decoder seeks into the source before
-          // the cut; mounting it at the boundary showed seconds of black.
-          <Sequence key={i} from={from} durationInFrames={frames} premountFor={Math.round(2 * fps)}>
+          <Sequence key={i} from={from} durationInFrames={frames} layout="none">
             <Video
               src={src}
               trimBefore={Math.round(s.start * fps)}
