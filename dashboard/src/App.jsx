@@ -305,6 +305,30 @@ const pollJob = async (jobId, raw = false) => {
 
 function App() {
   const [engineStarting, setEngineStarting] = useState(false);
+  const [savedModelConfigured, setSavedModelConfigured] = useState(null);
+  useEffect(() => {
+    let mounted = true;
+    const refresh = async () => {
+      try {
+        const settings = await apiJson('/api/settings');
+        const chain = (settings.llm_chain || []).filter((entry) => {
+          if (entry.enabled === false || !String(entry.model || '').trim()) return false;
+          return entry.provider === 'custom'
+            ? !!settings.providers?.custom?.base_url
+            : !!settings.providers?.[entry.provider]?.has_key;
+        });
+        if (mounted) setSavedModelConfigured(chain.length > 0);
+      } catch {
+        if (mounted) setSavedModelConfigured(false);
+      }
+    };
+    refresh();
+    window.addEventListener('os:settings-saved', refresh);
+    return () => {
+      mounted = false;
+      window.removeEventListener('os:settings-saved', refresh);
+    };
+  }, []);
   useEffect(() => {
     const update = (event) => setEngineStarting(!!event.detail);
     window.addEventListener('os:engine-starting', update);
@@ -1274,9 +1298,11 @@ function App() {
   // `keysMissing` now means "self-host BYOK keys missing" — it never fires on hosted.
   // A self-hosted server running the moment picker on a local LLM
   // (LLM_BASE_URL) does not need a Gemini key for the core pipeline.
-  const geminiOk = !!apiKey || !!localLlm;
+  const geminiOk = !!apiKey || !!localLlm || savedModelConfigured === true;
   // Upload-Post only powers social auto-posting; clipping works without it.
-  const keysMissing = !billingEnabled && !geminiOk;
+  // Wait for the saved settings check before blocking or showing a warning;
+  // config/settings load independently during desktop startup.
+  const keysMissing = !billingEnabled && !geminiOk && savedModelConfigured === false;
   const needsPlan = billingEnabled && !isManaged;   // hosted, signed-out or no active plan/trial
 
   // Fresh sign-up: Clip Generator tutorial (AuthContext set os_show_clip_tutorial

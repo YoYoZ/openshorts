@@ -911,7 +911,11 @@ export default function SettingsPage() {
         try { localStorage.setItem('settings_section', id); } catch { /* ignore */ }
     };
 
-    const props = { settings, onSaved: setSettings };
+    const onSaved = (next) => {
+        setSettings(next);
+        window.dispatchEvent(new Event('os:settings-saved'));
+    };
+    const props = { settings, onSaved };
     return (
         <div className="h-full overflow-y-auto p-4 sm:p-8 animate-fade">
             <div className="max-w-5xl mx-auto">
