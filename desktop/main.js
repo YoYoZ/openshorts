@@ -26,9 +26,30 @@ const API_PREFIXES = ['/api/', '/videos/', '/video/', '/thumbnails', '/gallery',
 // across restarts. A random one is only the fallback when this one is taken.
 const UI_PORT = 47821;
 
+// Projects live in userData for dev and packaged builds alike, so both see
+// the same list. Dev builds used to keep them in <repo>/output: see
+// migrateLegacyProjects.
 const DEFAULT_CONFIG = runtime.PACKAGED
   ? { outputDir: path.join(runtime.DATA, 'projects'), uploadDir: path.join(runtime.DATA, 'uploads') }
-  : { outputDir: path.join(runtime.SRC, 'output'), uploadDir: path.join(runtime.SRC, 'uploads') };
+  : { outputDir: path.join(runtime.DATA, 'projects'), uploadDir: path.join(runtime.SRC, 'uploads') };
+const LEGACY_DEV_OUTPUT = path.join(runtime.SRC, 'output');
+
+// Move projects a dev build left in <repo>/output into the shared folder,
+// unless the user chose that folder explicitly. Entries already present in the
+// target, or locked, stay where they are.
+function migrateLegacyProjects(cfg) {
+  if (runtime.PACKAGED || path.resolve(cfg.outputDir) === path.resolve(LEGACY_DEV_OUTPUT)) return;
+  let entries;
+  try { entries = fs.readdirSync(LEGACY_DEV_OUTPUT); } catch { return; }
+  fs.mkdirSync(cfg.outputDir, { recursive: true });
+  for (const name of entries) {
+    const dest = path.join(cfg.outputDir, name);
+    if (fs.existsSync(dest)) continue;
+    try { fs.renameSync(path.join(LEGACY_DEV_OUTPUT, name), dest); } catch (e) {
+      console.warn(`could not move ${name}: ${e.message}`);
+    }
+  }
+}
 
 let win = null;
 let backend = null;
@@ -67,6 +88,7 @@ function freePort() {
 async function startBackend() {
   const cfg = readConfig();
   fs.mkdirSync(cfg.outputDir, { recursive: true });
+  migrateLegacyProjects(cfg);
   fs.mkdirSync(cfg.uploadDir, { recursive: true });
   fs.mkdirSync(LOG_DIR, { recursive: true });
   backendPort = await freePort();
@@ -103,7 +125,7 @@ async function startBackend() {
   const proc = backend;
   backend.on('exit', (code) => {
     if (backend === proc) backend = null;
-    if (!quitting && win && code !== null && code !== 0) {
+    if (!quitting && !proc.stopping && win && code !== null && code !== 0) {
       dialog.showErrorBox('Backend stopped',
         `The processing server exited (code ${code}). See ${path.join(LOG_DIR, 'backend.log')}`);
     }
@@ -138,6 +160,7 @@ function stopBackend() {
     const proc = backend;
     backend = null;
     if (!proc || proc.exitCode !== null) return resolve();
+    proc.stopping = true;  // a deliberate stop: no "Backend stopped" dialog
     execFile('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { windowsHide: true }, () => resolve());
   });
 }
@@ -167,7 +190,10 @@ function proxy(req, res) {
 }
 
 function serveStatic(req, res) {
-  const urlPath = decodeURIComponent(req.url.split('?')[0]);
+  let urlPath;
+  try { urlPath = decodeURIComponent(req.url.split('?')[0]); } catch {
+    res.writeHead(400); return res.end();
+  }
   let file = path.normalize(path.join(DIST, urlPath));
   if (!file.startsWith(DIST)) { res.writeHead(403); return res.end(); }
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(DIST, 'index.html');
@@ -179,7 +205,7 @@ function serveStatic(req, res) {
     'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream',
     'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
   });
-  fs.createReadStream(file).pipe(res);
+  fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
 }
 
 function startUiServer() {
@@ -313,7 +339,13 @@ ipcMain.handle('config:choose-folder', async (_e, current) => {
 
 // Save folders and restart the backend on them, then reload the dashboard.
 ipcMain.handle('config:set', async (_e, cfg) => {
+  for (const key of ['outputDir', 'uploadDir']) {
+    if (key in (cfg || {}) && (typeof cfg[key] !== 'string' || !path.isAbsolute(cfg[key]))) {
+      throw new Error(`${key} must be an absolute folder path`);
+    }
+  }
   const next = { ...readConfig(), ...cfg };
+  for (const key of ['outputDir', 'uploadDir']) fs.mkdirSync(next[key], { recursive: true });
   writeConfig(next);
   win.loadURL(SPLASH);
   await stopBackend();
