@@ -8,24 +8,49 @@ export function WorkspaceProvider({ jobId, clipIndex, children }) {
     const timeRef = useRef(0);
     const listenersRef = useRef(new Set());
     const lastPublishedRef = useRef(0);
+    const trailingTimerRef = useRef(null);
     const [time, setVisibleTime] = useState(0);
+
+    const publish = useCallback((value) => {
+        lastPublishedRef.current = Date.now();
+        setVisibleTime(value);
+        listenersRef.current.forEach((listener) => listener(value));
+    }, []);
 
     const setTime = useCallback((next) => {
         const value = Math.max(0, Number(next) || 0);
         timeRef.current = value;
         const now = Date.now();
-        if (now - lastPublishedRef.current >= 240) {
-            lastPublishedRef.current = now;
-            setVisibleTime(value);
-            listenersRef.current.forEach((listener) => listener(value));
+        const elapsed = now - lastPublishedRef.current;
+        if (elapsed >= 240) {
+            if (trailingTimerRef.current) {
+                clearTimeout(trailingTimerRef.current);
+                trailingTimerRef.current = null;
+            }
+            publish(value);
+        } else if (!trailingTimerRef.current) {
+            trailingTimerRef.current = setTimeout(() => {
+                trailingTimerRef.current = null;
+                publish(timeRef.current);
+            }, 240 - elapsed);
         }
-    }, []);
+    }, [publish]);
 
     useEffect(() => {
+        if (trailingTimerRef.current) {
+            clearTimeout(trailingTimerRef.current);
+            trailingTimerRef.current = null;
+        }
         timeRef.current = 0;
         lastPublishedRef.current = 0;
         setVisibleTime(0);
         listenersRef.current.forEach((listener) => listener(0));
+        return () => {
+            if (trailingTimerRef.current) {
+                clearTimeout(trailingTimerRef.current);
+                trailingTimerRef.current = null;
+            }
+        };
     }, [jobId, clipIndex]);
 
     const subscribe = useCallback((listener) => {

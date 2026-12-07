@@ -42,26 +42,30 @@ export function openQuotaWall(err, source) {
 
 // Drop-in fetch wrapper. Always attaches the bearer token when present.
 export async function apiFetch(path, options = {}) {
-  const headers = new Headers(options.headers || {});
+  const { retry, ...fetchOptions } = options;
+  const headers = new Headers(fetchOptions.headers || {});
   const token = getToken();
   if (token) headers.set('Authorization', `Bearer ${token}`);
+
+  const method = (fetchOptions.method || 'GET').toUpperCase();
+  const canRetry = retry === true || method === 'GET' || method === 'HEAD';
 
   const started = Date.now();
   let res;
   while (true) {
     try {
-      res = await fetch(getApiUrl(path), { ...options, headers });
-      if (![502, 503, 504].includes(res.status) || Date.now() - started >= ENGINE_RETRY_MS) break;
+      res = await fetch(getApiUrl(path), { ...fetchOptions, headers });
+      if (!canRetry || ![502, 503, 504].includes(res.status) || Date.now() - started >= ENGINE_RETRY_MS) break;
     } catch (err) {
-      if (Date.now() - started >= ENGINE_RETRY_MS) {
-        setEngineStarting(false);
+      if (!canRetry || Date.now() - started >= ENGINE_RETRY_MS) {
+        if (canRetry) setEngineStarting(false);
         throw err;
       }
     }
     setEngineStarting(true);
     await new Promise((resolve) => setTimeout(resolve, Math.min(1000, 250 * (1 + Math.floor((Date.now() - started) / 3000)))));
   }
-  setEngineStarting(false);
+  if (canRetry) setEngineStarting(false);
 
   if (res.status === 402) {
     let detail = {};

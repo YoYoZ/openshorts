@@ -515,7 +515,10 @@ function App() {
   }, [hasClips]);
 
   const patchClip = (index, patch) => {
+    const id = jobId;
+    if (jobIdRef.current !== id) return;
     setResults((prev) => {
+      if (jobIdRef.current !== id) return prev;
       if (!prev?.clips?.[index]) return prev;
       return { ...prev, clips: prev.clips.map((c, i) => (i === index ? { ...c, ...patch } : c)) };
     });
@@ -540,9 +543,13 @@ function App() {
     setActiveClip(null);
     setProjectTitle('');
     if (!jobId) return;
+    let cancelled = false;
     apiFetch('/api/local/projects').then((r) => r.json())
-      .then((list) => setProjectTitle((list || []).find((p) => p.job_id === jobId)?.title || ''))
+      .then((list) => {
+        if (!cancelled) setProjectTitle((list || []).find((p) => p.job_id === jobId)?.title || '');
+      })
       .catch(() => {});
+    return () => { cancelled = true; };
   }, [jobId, status]);
   // One clip into the schedule dialog (the card's YouTube button).
   const scheduleOne = useCallback((index) => {
@@ -563,8 +570,11 @@ function App() {
     setSelectedIdx(new Set());
   };
   const refreshResults = async () => {
+    const id = jobId;
+    if (!id) return;
     try {
-      const data = await pollJob(jobId);
+      const data = await pollJob(id);
+      if (jobIdRef.current !== id) return;
       if (data.result) setResults(data.result);
     } catch { /* keep current results */ }
   };
@@ -1212,12 +1222,18 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isManaged, jobId, status, results?.clips?.length]);
 
+  const pollInFlightRef = useRef(null);
   useEffect(() => {
     let interval;
     if ((status === 'processing' || status === 'completed') && jobId) {
       interval = setInterval(async () => {
+        if (pollInFlightRef.current) return;
+        const token = {};
+        pollInFlightRef.current = token;
+        const id = jobId;
         try {
-          const data = await pollJob(jobId, rawLogs);
+          const data = await pollJob(id, rawLogs);
+          if (jobIdRef.current !== id) return;
           if (data.progress) setJobProgress(data.progress);
 
           // Update results if available (real-time)
@@ -1248,6 +1264,7 @@ function App() {
             }
           }
         } catch (e) {
+          if (jobIdRef.current !== id) return;
           // The job is gone (deleted, or killed before it wrote anything):
           // stop polling a ghost and go back to the start screen.
           if (e.status === 404) {
@@ -1262,10 +1279,15 @@ function App() {
             return;
           }
           console.error("Polling error", e);
+        } finally {
+          if (pollInFlightRef.current === token) pollInFlightRef.current = null;
         }
       }, 1000);
     }
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      pollInFlightRef.current = null;
+    };
   }, [status, jobId, refreshMe, rawLogs]);
 
 
