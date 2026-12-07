@@ -3,7 +3,7 @@ import { useClipDraft } from '../lib/clipDraft';
 import { Loader2 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { alignEditedWords } from '../lib/alignWords';
-import { useWorkspace } from '../lib/workspace';
+import { useWorkspace, useWorkspaceDirty } from '../lib/workspace';
 import { renderCaptionFrames } from '../lib/captionFrames';
 // The Remotion player is the heaviest part of the bundle: load it when this
 // editor first opens, not with the app.
@@ -387,6 +387,9 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
             letterSpacing: letterSpacing * 2.8125 * (PREVIEW_PX_PER_UNIT / (1920 / 288)),
         },
     };
+    const currentSnapshot = JSON.stringify({ text: editableText, style: currentStyle() });
+    const dirty = hydrated.current && baseline.current !== null && currentSnapshot !== baseline.current;
+    useWorkspaceDirty(shell && dirty);
     useEffect(() => { if (inline) setPart('subtitles', subtitleConfig); }, [inline, setPart, captions, position, maxChars, maxDuration, fontName, fontSize, fontColor, highlightColor, borderColor, borderWidth, bgColor, bgOpacity, animation, style, baseOpacity, uppercase, reveal, shadow, bold, italic, letterSpacing]);
     if (!isOpen) return null;
 
@@ -683,9 +686,7 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
                             return (
                                 <>
                                     <div className="flex gap-2">
-                                        <button onClick={onClose} className="btn-ghost">
-                                            cancel
-                                        </button>
+                                        {shell ? (dirty && <button onClick={() => { if (baseline.current) { const parsed = JSON.parse(baseline.current); setEditableText(parsed.text); setCaptions(alignEditedWords(originalCaptions, parsed.text)); restoreStyle(parsed.style); } }} className="btn-quiet btn-sm">revert</button>) : <button onClick={onClose} className="btn-ghost">cancel</button>}
                                         <button
                                             onClick={() => applyThisClip(styleOptions)}
                                             disabled={isProcessing || applyPending}

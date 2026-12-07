@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { useWorkspace } from '../lib/workspace';
+import { useWorkspace, useWorkspaceDirty } from '../lib/workspace';
 import { useClipDraft } from '../lib/clipDraft';
 import { Loader2 } from 'lucide-react';
 // The Remotion player is the heaviest part of the bundle: load it when this
@@ -107,6 +107,9 @@ export default function HookModal({ inline = false, shell = false, onHookOverlay
         entranceAnimation,
         displayDurationSec: displayDuration,
     };
+    const initial = useRef({ text: initialText || 'POV: You are using the viral hook feature', position: prefs.pos || 'auto', y: typeof prefs.y === 'number' ? prefs.y : 0.3, size: typeof prefs.size === 'number' ? prefs.size : (LEGACY_SIZES[prefs.size] ?? 1.0), style: prefs.style || 'pill', font: prefs.font || null, entranceAnimation: prefs.entranceAnimation || 'spring', displayDuration: 5 });
+    const dirty = JSON.stringify({ text, position, y, size, style, font, entranceAnimation, displayDuration }) !== JSON.stringify(initial.current);
+    useWorkspaceDirty(shell && dirty);
     React.useEffect(() => { if (inline) setPart('hook', hookConfig); }, [inline, setPart, text, position, y, size, style, effectiveFont, entranceAnimation, displayDuration]);
     React.useEffect(() => {
         if (!inline || !shell || !isOpen || position !== 'custom' || !onHookOverlay) return undefined;
@@ -361,9 +364,7 @@ export default function HookModal({ inline = false, shell = false, onHookOverlay
                     </div>
 
                     <div className="flex gap-2 mt-5 shrink-0">
-                        <button onClick={onClose} className="btn-ghost">
-                            cancel
-                        </button>
+                        {shell ? (dirty && <button onClick={() => { const v = initial.current; setText(v.text); setPosition(v.position); setY(v.y); setSize(v.size); setStyle(v.style); setFont(v.font); setEntranceAnimation(v.entranceAnimation); setDisplayDuration(v.displayDuration); }} className="btn-quiet btn-sm">revert</button>) : <button onClick={onClose} className="btn-ghost">cancel</button>}
                         <button
                             onClick={() => {
                                 try {

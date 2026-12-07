@@ -417,6 +417,12 @@ function App() {
   const [clipSort, setClipSort] = useState('score');
   const [selectedIdx, setSelectedIdx] = useState(() => new Set());
   const [focusIdx, setFocusIdx] = useState(null);       // original clip index in the workspace
+  const [workspaceDirty, setWorkspaceDirty] = useState(false);
+  const [pendingWorkspaceAction, setPendingWorkspaceAction] = useState(null);
+  const requestWorkspaceAction = (action) => {
+    if (workspaceDirty) setPendingWorkspaceAction(() => action);
+    else action();
+  };
   const warmedScenes = useRef(new Set());
   const [focusCmd, setFocusCmd] = useState(null);       // { name, n } keyboard command
   // Workspace tab: clip | trim | frame | subs | hook | check. Kept when
@@ -596,13 +602,13 @@ function App() {
       // An editor or modal opened from the workspace owns the keyboard.
       if (editingClip !== null || reframingClip !== null || document.querySelector('[role="dialog"]')) return;
       const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      if (tabKeys[key]) { e.preventDefault(); setWsTab(tabKeys[key]); return; }
+      if (tabKeys[key]) { e.preventDefault(); requestWorkspaceAction(() => setWsTab(tabKeys[key])); return; }
       // In an editor tab the editor owns the other keys (space, S, I, O…).
       if (wsTab !== 'clip' && wsTab !== 'check') {
-        if (key === 'Escape') setWsTab('clip');
+        if (key === 'Escape') requestWorkspaceAction(() => setWsTab('clip'));
         return;
       }
-      if (key === 'Escape') { if (wsTab !== 'clip') setWsTab('clip'); else setFocusIdx(null); return; }
+      if (key === 'Escape') { requestWorkspaceAction(() => { if (wsTab !== 'clip') setWsTab('clip'); else setFocusIdx(null); }); return; }
       if (key === 'ArrowLeft') { e.preventDefault(); stepFocus(-1); return; }
       if (key === 'ArrowRight') { e.preventDefault(); stepFocus(1); return; }
       const name = keys[key];
@@ -2721,11 +2727,11 @@ function App() {
         ];
         const backToClip = () => setWsTab('clip');
         return (
-          <WorkspaceProvider key={`${jobId}:${focusIdx}`} jobId={jobId} clipIndex={focusIdx}>
+          <WorkspaceProvider key={`${jobId}:${focusIdx}`} jobId={jobId} clipIndex={focusIdx} onDirtyChange={setWorkspaceDirty}>
           <ClipDraftProvider jobId={jobId} clipIndex={focusIdx}>
           <div className="fixed inset-0 z-40 app-bg flex flex-col animate-fade">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 sm:px-4 py-2.5 glass-bar shrink-0">
-              <button type="button" onClick={() => setFocusIdx(null)} className="btn-ghost btn-sm" title="back to the clip list (Esc)">
+              <button type="button" onClick={() => requestWorkspaceAction(() => setFocusIdx(null))} className="btn-ghost btn-sm" title="back to the clip list (Esc)">
                 <X size={14} /> close
               </button>
               <span className="readout text-xs text-muted hidden sm:inline">
@@ -2736,7 +2742,7 @@ function App() {
                 {tabs.map(([id, label, key, isDone, warn]) => {
                   const on = wsTab === id;
                   return (
-                    <button key={id} type="button" role="tab" aria-selected={on} onClick={() => setWsTab(id)}
+                    <button key={id} type="button" role="tab" aria-selected={on} onClick={() => requestWorkspaceAction(() => setWsTab(id))}
                       className={`flex items-center gap-2 h-9 px-3 rounded-input text-sm shrink-0 transition-colors ${on ? 'bg-paper3 text-ink' : 'text-muted hover:text-ink2 hover:bg-paper3/50'}`}>
                       {key && (
                         <span className={`w-5 h-5 rounded-md flex items-center justify-center font-mono text-[11px] ${isDone ? 'bg-ok/15 text-ok' : warn ? 'bg-warn/15 text-warn' : 'bg-paper3 text-muted'}`}>
@@ -2756,11 +2762,11 @@ function App() {
                   const nextId = i < 0 ? flow[0] : flow[i + 1];
                   const nextTab = tabs.find(([id]) => id === nextId);
                   return i === flow.length - 1 ? (
-                    <button type="button" onClick={() => { void (async () => { await toggleClipDone(focusIdx, true); stepFocus(1); setWsTab('trim'); })(); }} disabled={pos < 0 || pos >= visibleClips.length - 1} className="btn-primary btn-sm disabled:opacity-40" title={pos < 0 || pos >= visibleClips.length - 1 ? 'last clip' : 'mark done and move to the next clip'}>
+                    <button type="button" onClick={() => requestWorkspaceAction(() => { void (async () => { await toggleClipDone(focusIdx, true); stepFocus(1); setWsTab('trim'); })(); })} disabled={pos < 0 || pos >= visibleClips.length - 1} className="btn-primary btn-sm disabled:opacity-40" title={pos < 0 || pos >= visibleClips.length - 1 ? 'last clip' : 'mark done and move to the next clip'}>
                       done · next clip → <ChevronRight size={14} />
                     </button>
                   ) : nextTab ? (
-                    <button type="button" onClick={() => setWsTab(nextId)} className="btn-primary btn-sm"
+                    <button type="button" onClick={() => requestWorkspaceAction(() => setWsTab(nextId))} className="btn-primary btn-sm"
                       title={`go to ${nextTab[1]} (${nextTab[2]})`}>
                       {nextTab[1]} <ChevronRight size={14} />
                     </button>
@@ -2773,14 +2779,15 @@ function App() {
                     ? 'border-ok bg-ok/15 text-ok' : 'border-rule2 text-ink2 hover:border-ok/60 hover:text-ok'}`}>
                   <Check size={14} /> {clip.done ? 'done' : 'mark done'}
                 </button>
-                <button type="button" onClick={() => stepFocus(-1)} disabled={pos <= 0} className="btn-ghost btn-sm" title="previous clip (←)">
+                    <button type="button" onClick={() => requestWorkspaceAction(() => stepFocus(-1))} disabled={pos <= 0} className="btn-ghost btn-sm" title="previous clip (←)">
                   <ChevronLeft size={14} /> prev
                 </button>
-                <button type="button" onClick={() => stepFocus(1)} disabled={pos < 0 || pos >= visibleClips.length - 1} className="btn-ghost btn-sm" title="next clip (→)">
+                <button type="button" onClick={() => requestWorkspaceAction(() => stepFocus(1))} disabled={pos < 0 || pos >= visibleClips.length - 1} className="btn-ghost btn-sm" title="next clip (→)">
                   next <ChevronRight size={14} />
                 </button>
               </div>
             </div>
+            {pendingWorkspaceAction && <div className="flex items-center justify-center gap-3 px-3 py-2 border-b border-rule bg-paper2 text-xs lowercase"><span>unsaved changes in {tabs.find(([id]) => id === wsTab)?.[1] || wsTab}</span><button className="btn-danger btn-sm" onClick={() => { const action = pendingWorkspaceAction; setPendingWorkspaceAction(null); setWorkspaceDirty(false); action(); }}>discard</button><button className="btn-ghost btn-sm" onClick={() => setPendingWorkspaceAction(null)}>keep editing</button></div>}
             <div className="flex-1 min-h-0">
               <EditorShell overlay={wsTab === 'hook' ? hookOverlay : null}>
               {wsTab === 'trim' ? (

@@ -8,7 +8,7 @@ import {
 import { getApiUrl } from '../config';
 import { apiFetch, apiJson, QuotaError, openQuotaWall } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
-import { useWorkspace } from '../lib/workspace';
+import { useWorkspace, useWorkspaceDirty } from '../lib/workspace';
 
 // Full-screen clip editor: shows WHICH source segments a clip was cut from,
 // lets the user trim/extend/split/reorder them (word-snapped), and re-renders
@@ -278,6 +278,7 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
         return JSON.stringify(segments) !== JSON.stringify(renderedSegments)
             || framing !== renderedFraming;
     }, [segments, renderedSegments, framing, renderedFraming]);
+    useWorkspaceDirty(shell && dirty);
 
     // Trim bounds: with the source gone, cuts must stay inside the range the
     // canonical file was rendered from.
@@ -1732,12 +1733,7 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
                             </p>
                         )}
                         <div className="flex gap-2">
-                            <button
-                                className="btn-ghost"
-                                onClick={() => (rendering ? onClose() : dirty ? setConfirmClose(true) : onClose())}
-                            >
-                                {rendering ? 'close' : dirty ? 'cancel' : 'close'}
-                            </button>
+                            {shell ? (dirty && <button className="btn-quiet btn-sm" onClick={() => { dispatch({ type: 'commit', segments: (renderedSegments || segments).map((s) => ({ ...s })), select: 0 }); setFraming(renderedFraming); }}>revert</button>) : <button className="btn-ghost" onClick={() => (rendering ? onClose() : dirty ? setConfirmClose(true) : onClose())}>{rendering ? 'close' : dirty ? 'cancel' : 'close'}</button>}
                             <button className="btn-primary flex-1 flex items-center justify-center gap-2" disabled={!canRender || !dirty} onClick={doRender}>
                                 {rendering
                                     ? (<><Loader2 size={16} className="animate-spin text-brassink" /> re-rendering… {renderSeconds}s</>)

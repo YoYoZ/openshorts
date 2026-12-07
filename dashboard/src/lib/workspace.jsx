@@ -4,7 +4,11 @@ const WorkspaceContext = createContext(null);
 const noop = () => {};
 const EMPTY_WORKSPACE = { time: 0, timeRef: { current: 0 }, setTime: noop, subscribe: () => noop() };
 
-export function WorkspaceProvider({ jobId, clipIndex, children }) {
+export function WorkspaceProvider({ jobId, clipIndex, children, onDirtyChange }) {
+    const [dirty, setDirtyState] = useState(false);
+    const onDirtyRef = useRef(onDirtyChange);
+    onDirtyRef.current = onDirtyChange;
+    const setDirty = useCallback((value) => { setDirtyState(value); onDirtyRef.current?.(value); }, []);
     const timeRef = useRef(0);
     const listenersRef = useRef(new Set());
     const lastPublishedRef = useRef(0);
@@ -59,7 +63,7 @@ export function WorkspaceProvider({ jobId, clipIndex, children }) {
     }, []);
 
     return (
-        <WorkspaceContext.Provider value={{ time, timeRef, setTime, subscribe }}>
+        <WorkspaceContext.Provider value={{ time, timeRef, setTime, subscribe, dirty, setDirty }}>
             {children}
         </WorkspaceContext.Provider>
     );
@@ -68,4 +72,16 @@ export function WorkspaceProvider({ jobId, clipIndex, children }) {
 // eslint-disable-next-line react-refresh/only-export-components -- the hook belongs with its provider
 export function useWorkspace() {
     return useContext(WorkspaceContext) || EMPTY_WORKSPACE;
+}
+
+// eslint-disable-next-line react-refresh/only-export-components -- the hook belongs with its provider
+export function useWorkspaceDirty(isDirty) {
+    const workspace = useContext(WorkspaceContext);
+    const setDirty = workspace?.setDirty;
+    useEffect(() => {
+        if (!setDirty) return undefined;
+        setDirty(!!isDirty);
+        return () => setDirty(false);
+    }, [setDirty, isDirty]);
+    return workspace?.dirty || false;
 }

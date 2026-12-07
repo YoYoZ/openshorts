@@ -3,7 +3,7 @@ import { Loader2, Plus, Trash2, ArrowUp, ArrowDown, Wand2, Play, AlertTriangle, 
 import { getApiUrl } from '../config';
 import { apiFetch } from '../lib/api';
 import { SliderField, ToggleChip } from './TypographyControls';
-import { useWorkspace } from '../lib/workspace';
+import { useWorkspace, useWorkspaceDirty } from '../lib/workspace';
 
 // Workspace "Audio" tab: find clipping, build an effect chain from built-in
 // effects and the VST3/AU plugins installed here (audio_fx.py), listen A/B,
@@ -175,6 +175,7 @@ export default function AudioEditor({ jobId, clipIndex, onApplied, shell = false
     const declipPlugin = useMemo(() => (effects?.plugins || []).find((p) => /de-?clip/i.test(p.name)), [effects]);
     const saved = JSON.stringify(info?.chain || []);
     const dirty = JSON.stringify(chain) !== saved;
+    useWorkspaceDirty(shell && dirty);
     const previewStale = preview && preview.chainKey !== JSON.stringify(chain);
 
     // A/B: the video always plays; in "processed" its sound is muted and the

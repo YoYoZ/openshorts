@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { X, Loader2, Crosshair, RotateCcw, AlertCircle, Play, Pause, Scissors, Merge, ListTree, Wand2, Square } from 'lucide-react';
 import { getApiUrl } from '../config';
 import { apiJson } from '../lib/api';
-import { useWorkspace } from '../lib/workspace';
+import { useWorkspace, useWorkspaceDirty } from '../lib/workspace';
 import { useClipDraft } from '../lib/clipDraft';
 
 // Manual reframing laid out like a non-linear editor.
@@ -176,6 +176,8 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
     const cur = zones.find((z) => t >= z.start && t < z.end) || zones[zones.length - 1];
     const curValue = cur ? overrides[cur.index] : undefined;
     const curMode = modeOf(curValue);
+    const dirty = !!data && (cutsChanged || JSON.stringify(cuts) !== JSON.stringify(data.saved_cuts ?? data.auto_cuts ?? data.scenes.slice(1).map((z) => z.start)) || JSON.stringify(overrides) !== JSON.stringify(Object.fromEntries(Object.entries(data.saved_overrides || {}).map(([k, v]) => [Number(k), v]))));
+    useWorkspaceDirty(shell && dirty);
 
     // ---- playback -------------------------------------------------------
     const seek = useCallback((tt) => {
@@ -536,7 +538,7 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
                             : `${zones.length} zones · ${adjusted} with a chosen layout${cutsChanged ? ' · cuts changed' : ''}`}
                     </span>
                     <div className="flex items-center gap-2">
-                        <button onClick={onClose} className="btn-quiet btn-sm">cancel</button>
+                        {shell ? (dirty && <button onClick={() => { setOverrides(Object.fromEntries(Object.entries(data.saved_overrides || {}).map(([k, v]) => [Number(k), v]))); setCuts(data.saved_cuts ?? data.auto_cuts ?? data.scenes.slice(1).map((z) => z.start)); setCutsChanged(false); }} className="btn-quiet btn-sm">revert</button>) : <button onClick={onClose} className="btn-quiet btn-sm">cancel</button>}
                         {rendering && <span className="text-xs text-muted">rendering in background</span>}
                         <button onClick={handleSave} disabled={!canSave || rendering} title={rendering ? 'a re-render is already running for this clip' : undefined} className="btn-primary btn-sm disabled:opacity-40">
                             {rendering ? <Loader2 size={16} className="animate-spin" /> : null}
