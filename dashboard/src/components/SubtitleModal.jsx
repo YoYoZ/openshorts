@@ -271,8 +271,12 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
                     try { draft = JSON.parse(localStorage.getItem(draftKey) || 'null'); } catch { draft = null; }
                     // v2: drafts saved before word timings were repaired carry
                     // out-of-order / overlapping times; let them go.
-                    if (draft && draft.v === 3 && draft.fp === draftFp.current) {
-                        baseline.current = '';   // a restored draft stays until applied
+                    // v4 drafts carry the snapshot they started from, so a
+                    // draft identical to it is not "unsaved". Older drafts
+                    // could never compare clean: drop them.
+                    if (draft && draft.v !== 4) { try { localStorage.removeItem(draftKey); } catch { /* storage off */ } draft = null; }
+                    if (draft && draft.fp === draftFp.current && typeof draft.base === 'string') {
+                        baseline.current = draft.base;   // a restored draft stays until applied
                         if (draft.captions?.length) setCaptions(draft.captions);
                         if (typeof draft.text === 'string') setEditableText(draft.text);
                         if (draft.style) restoreStyle(draft.style);
@@ -296,7 +300,7 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
         if (baseline.current === null) { baseline.current = snap; return; }
         try {
             if (snap === baseline.current) localStorage.removeItem(draftKey);
-            else localStorage.setItem(draftKey, JSON.stringify({ v: 3, fp: draftFp.current, text: editableText, captions, style: currentStyle() }));
+            else localStorage.setItem(draftKey, JSON.stringify({ v: 4, fp: draftFp.current, base: baseline.current, text: editableText, captions, style: currentStyle() }));
         } catch { /* storage full or off: the editor still works */ }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isOpen, editableText, captions, position, fontSize, fontName, fontColor, highlightColor,
