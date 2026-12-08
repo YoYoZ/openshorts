@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useClipDraft } from '../lib/clipDraft';
 import { Loader2 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { alignEditedWords } from '../lib/alignWords';
-import { useWorkspace, useWorkspaceDirty } from '../lib/workspace';
+import { useWorkspace, useWorkspaceDirty, useWorkspaceTimelineDock } from '../lib/workspace';
 import { renderCaptionFrames } from '../lib/captionFrames';
+import { groupCaptionsIntoBlocks } from '../remotion/lib/captions';
 import BusyButton from './BusyButton';
 // The Remotion player is the heaviest part of the bundle: load it when this
 // editor first opens, not with the app.
@@ -75,6 +77,35 @@ const SIZE_OPTIONS = [
 const sizeToPercent = (fontSize) => Math.round((fontSize * 0.85 / 288) * 100 * 2) / 2;
 const percentToSize = (pct) => Math.round((pct / 100) * 288 / 0.85 * 10) / 10;
 
+function SubtitleTimeline({ blocks, duration, selectedLine, onSelect }) {
+    const { timeRef, subscribe, setTime } = useWorkspace();
+    const [time, setTimelineTime] = useState(timeRef.current);
+    useEffect(() => subscribe(setTimelineTime), [subscribe]);
+    const seekFromEvent = (event) => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        setTime(Math.max(0, Math.min(duration, ((event.clientX - rect.left) / rect.width) * duration)));
+    };
+    const active = blocks.findIndex((block) => time * 1000 >= block.startMs && time * 1000 < block.endMs);
+    return <div className="px-3 py-2">
+        <div className="relative h-10 rounded-input border border-rule2 bg-paper2 overflow-hidden touch-none cursor-pointer"
+            onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); seekFromEvent(event); }}
+            onPointerMove={(event) => { if (event.buttons) seekFromEvent(event); }}>
+            {blocks.map((block, index) => {
+                const left = Math.max(0, block.startMs / 1000 / duration * 100);
+                const width = Math.max(0.35, Math.min(100 - left, (block.endMs - block.startMs) / 1000 / duration * 100));
+                return <button key={`${block.startMs}-${index}`} type="button" title={block.text}
+                    aria-label={`Caption line ${index + 1}: ${block.text}`}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => { event.stopPropagation(); onSelect(index, block); }}
+                    className={`absolute inset-y-1 rounded-sm border transition-colors ${index === selectedLine ? 'bg-brass border-brass' : index === active ? 'bg-brass/55 border-brass' : 'bg-brass/25 border-brass/50 hover:bg-brass/45'}`}
+                    style={{ left: `${left}%`, width: `${width}%` }} />;
+            })}
+            <div className="absolute inset-y-0 w-px bg-ink shadow-[0_0_4px_rgba(0,0,0,0.8)] pointer-events-none" style={{ left: `${Math.min(100, time / duration * 100)}%` }} />
+            <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-ink2 pointer-events-none">captions</span>
+        </div>
+    </div>;
+}
+
 // Characters per line at size M, per font: Anton is condensed, Montserrat
 // wide. Bigger text gets proportionally fewer, so a line still fits the 9:16
 // frame instead of wrapping into a wall of text.
@@ -129,6 +160,7 @@ const luminance = (hex) => {
 export default function SubtitleModal({ inline = false, shell = false, isOpen, onClose, onGenerate, onApplyAll, onRemove, isProcessing, applyPending = false, videoUrl, jobId, clipIndex, existingHook, bulkCount = 0, bulkProgress }) {
     const { setPart } = useClipDraft();
     const workspace = useWorkspace();
+    const timelineDock = useWorkspaceTimelineDock();
     // Opens on the look the clip already has (the Default preset), so
     // "apply" without touching anything changes nothing.
     const [position, setPosition] = useState('bottom');
@@ -311,13 +343,33 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
     // and re-time only what changed (see lib/alignWords).
     // The preview follows the caret: the word being edited is on screen.
     const [seekReq, setSeekReq] = useState(null);
+    const [selectedLine, setSelectedLine] = useState(-1);
+    const textAreaRef = useRef(null);
+    const captionBlocks = groupCaptionsIntoBlocks(captions, maxChars, maxDuration * 1000);
+    const selectCaptionLine = (index, block) => {
+        setSelectedLine(index);
+        workspace.setTime(block.startMs / 1000);
+        setSeekReq({ t: block.startMs / 1000, n: Date.now() });
+        const text = editableText;
+        let wordOffset = 0;
+        for (let i = 0; i < index; i++) wordOffset += captionBlocks[i]?.words.length || 0;
+        const start = captions.slice(0, wordOffset).reduce((sum, word) => sum + word.text.length + 1, 0);
+        const end = Math.min(text.length, start + block.words.reduce((sum, word) => sum + word.text.length, 0) + Math.max(0, block.words.length - 1));
+        const textarea = textAreaRef.current;
+        textarea?.focus();
+        textarea?.setSelectionRange(start, end);
+    };
     const followCaret = (e) => {
         const text = e.target.value;
         const pos = e.target.selectionStart ?? 0;
         const before = text.slice(0, pos).split(/\s+/).filter(Boolean).length;
         const inWord = pos > 0 && !/\s/.test(text[pos - 1]);
         const c = captions[Math.max(0, inWord ? before - 1 : before)];
-        if (c && typeof c.startMs === 'number') setSeekReq({ t: c.startMs / 1000, n: Date.now() });
+        if (c && typeof c.startMs === 'number') {
+            setSeekReq({ t: c.startMs / 1000, n: Date.now() });
+            const line = captionBlocks.findIndex((block) => c.startMs >= block.startMs && c.startMs < block.endMs);
+            if (line >= 0) setSelectedLine(line);
+        }
     };
 
     const handleTextEdit = (newText) => {
@@ -395,7 +447,7 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
     const currentSnapshot = JSON.stringify({ text: editableText, style: currentStyle() });
     const dirty = hydrated.current && baseline.current !== null && currentSnapshot !== baseline.current;
     useWorkspaceDirty(shell && dirty);
-    useEffect(() => { if (inline) setPart('subtitles', subtitleConfig); }, [inline, setPart, captions, position, maxChars, maxDuration, fontName, fontSize, fontColor, highlightColor, borderColor, borderWidth, bgColor, bgOpacity, animation, style, baseOpacity, uppercase, reveal, shadow, bold, italic, letterSpacing]);
+    useEffect(() => { if (inline || (shell && isOpen)) setPart('subtitles', subtitleConfig); }, [inline, shell, isOpen, setPart, captions, position, maxChars, maxDuration, fontName, fontSize, fontColor, highlightColor, borderColor, borderWidth, bgColor, bgOpacity, animation, style, baseOpacity, uppercase, reveal, shadow, bold, italic, letterSpacing]);
     if (!isOpen) return null;
 
     // Fallback: static CSS preview (same as original)
@@ -429,6 +481,7 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
 
     return (
         <Modal inline={inline} isOpen={isOpen} onClose={onClose} size="xl" eyebrow="EDITOR · SUBTITLES" title="subtitles">
+            {shell && timelineDock && captionBlocks.length > 0 && createPortal(<SubtitleTimeline blocks={captionBlocks} duration={durationSec || 1} selectedLine={selectedLine} onSelect={selectCaptionLine} />, timelineDock)}
             {/* As a workspace tab: three full-height columns. The preview keeps
                 its 9:16 shape, the style settings scroll in the middle, and the
                 caption text gets all the remaining width (as a popup the text
@@ -592,6 +645,7 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
                                 </button>
                                 {showTextEditor && (
                                     <textarea
+                                        ref={textAreaRef}
                                         value={editableText}
                                         onChange={(e) => handleTextEdit(e.target.value)}
                                         onSelect={followCaret}
@@ -742,6 +796,7 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
                             <span className="readout normal-case">{captions.length} words</span>
                         </div>
                         <textarea
+                            ref={textAreaRef}
                             value={editableText}
                             onChange={(e) => handleTextEdit(e.target.value)}
                             onSelect={followCaret}
