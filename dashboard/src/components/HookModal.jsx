@@ -1,5 +1,6 @@
-import React, { useRef, useState } from 'react';
-import { useWorkspace, useWorkspaceDirty } from '../lib/workspace';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useWorkspace, useWorkspaceDirty, useWorkspaceTimelineDock } from '../lib/workspace';
 import { useClipDraft } from '../lib/clipDraft';
 import BusyButton from './BusyButton';
 // The Remotion player is the heaviest part of the bundle: load it when this
@@ -71,6 +72,7 @@ function loadHookPrefs() {
 
 export default function HookModal({ inline = false, shell = false, onHookOverlay, isOpen, onClose, onGenerate, onApplyAll, bulkCount = 0, bulkProgress, onRemove, isProcessing, applyPending = false, videoUrl, initialText, durationInSeconds, existingSubtitles, hasCaptions, serverRender, burnedHook }) {
     const workspace = useWorkspace();
+    const timelineDock = useWorkspaceTimelineDock();
     const { setPart } = useClipDraft();
     const prefs = loadHookPrefs();
     const [text, setText] = useState(initialText || 'POV: You are using the viral hook feature');
@@ -95,6 +97,9 @@ export default function HookModal({ inline = false, shell = false, onHookOverlay
     const effectiveFont = font || styleFont(style);
     const [entranceAnimation, setEntranceAnimation] = useState(prefs.entranceAnimation || 'spring');
     const [displayDuration, setDisplayDuration] = useState(5);
+    const [timelineTime, setTimelineTime] = useState(workspace.time);
+    const wsSubscribe = workspace.subscribe;
+    useEffect(() => (shell ? wsSubscribe(setTimelineTime) : undefined), [shell, wsSubscribe]);
 
     // Build hook config for Remotion preview
     const hookConfig = {
@@ -141,8 +146,19 @@ export default function HookModal({ inline = false, shell = false, onHookOverlay
     const pillFontFace = "@font-face{font-family:'Montserrat-ExtraBold';src:url('/fonts/Montserrat-ExtraBold.ttf') format('truetype');font-weight:800;}"
         + "@font-face{font-family:'Anton-Regular';src:url('/fonts/Anton-Regular.ttf') format('truetype');font-weight:400;}";
 
+    const hookTimeline = shell && timelineDock && <div className="px-3 py-2">
+        <div className="relative h-10 rounded-input border border-rule2 bg-paper2 overflow-hidden touch-none cursor-pointer"
+            onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); const rect = e.currentTarget.getBoundingClientRect(); workspace.setTime(((e.clientX - rect.left) / rect.width) * (durationInSeconds || 1)); }}
+            onPointerMove={(e) => { if (!e.buttons) return; const rect = e.currentTarget.getBoundingClientRect(); workspace.setTime(((e.clientX - rect.left) / rect.width) * (durationInSeconds || 1)); }}>
+            <div className="absolute inset-y-1 left-0 rounded-sm bg-brass/35 border border-brass/70" style={{ width: `${durationInSeconds ? Math.min(100, displayDuration / durationInSeconds * 100) : 100}%` }} />
+            <div className="absolute inset-y-0 w-px bg-ink shadow-[0_0_4px_rgba(0,0,0,0.8)]" style={{ left: `${Math.min(100, (timelineTime / (durationInSeconds || 1)) * 100)}%` }} />
+            <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-ink2 pointer-events-none">hook</span>
+        </div>
+    </div>;
+
     return (
         <Modal inline={inline} isOpen={isOpen} onClose={onClose} size="lg" eyebrow="EDITOR · HOOK" title="edit hook">
+            {hookTimeline && createPortal(hookTimeline, timelineDock)}
             <style>{pillFontFace}</style>
             {/* Inline (workspace tab): preview | text, style, font | placement,
                 timing, actions, all at full height so nothing scrolls. */}

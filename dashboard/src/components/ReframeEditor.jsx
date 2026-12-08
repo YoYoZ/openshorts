@@ -457,7 +457,7 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
                 {!loading && data && (
                     <>
                         {/* viewport + output */}
-                        <div className="flex-1 min-h-0 flex gap-4 p-4">
+                        <div className={shell ? 'hidden' : 'flex-1 min-h-0 flex gap-4 p-4'}>
                             {(() => {
                                 const view = (<div ref={viewRef} className="relative w-full select-none bg-black rounded-input overflow-hidden"
                                     style={{ aspectRatio: `${srcAspect}`, maxHeight: '100%', maxWidth: shell ? '100%' : `calc((100vh - 360px) * ${srcAspect})` }}>
