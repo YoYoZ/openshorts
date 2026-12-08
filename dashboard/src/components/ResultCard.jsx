@@ -1495,6 +1495,10 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                 jobId={jobId}
                 clipIndex={index}
                 clipVersion={clip.video_url}
+                clip={clip}
+                activeLayers={activeLayers}
+                serverVideoFile={serverVideoFile}
+                burnedHook={burnedHook}
                 onResult={(i, body) => onChecks?.(i, body.summary)}
                 onFix={onOpenTab ? (tab) => onOpenTab(index, tab) : undefined}
             />

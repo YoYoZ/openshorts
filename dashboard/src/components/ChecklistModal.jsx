@@ -24,7 +24,7 @@ export function ChecksBadge({ summary, className = '' }) {
 }
 
 // Pre-publish checklist for one clip (GET /api/clip/{job}/{index}/checks).
-export default function ChecklistModal({ inline = false, isOpen, onClose, jobId, clipIndex, clipVersion, onResult, onFix }) {
+export default function ChecklistModal({ inline = false, isOpen, onClose, jobId, clipIndex, clipVersion, onResult, onFix, clip, activeLayers, serverVideoFile, burnedHook }) {
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
@@ -51,6 +51,33 @@ export default function ChecklistModal({ inline = false, isOpen, onClose, jobId,
     }, [isOpen, clipVersion]);
 
     const items = data?.items || [];
+    const burnedSubs = /(^|_)subtitled_/.test(serverVideoFile || '');
+    const seconds = clip?.recipe?.segments?.length
+        ? clip.recipe.segments.reduce((sum, s) => sum + (Number(s.end) - Number(s.start) || 0), 0)
+        : (Number(clip?.end) - Number(clip?.start));
+    const duration = Number.isFinite(seconds) && seconds >= 0
+        ? `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}` : null;
+    const segmentCount = clip?.recipe?.segments?.length;
+    const segs = clip?.recipe?.segments || [];
+    const trimmed = segs.length > 1 || (segs.length === 1 && (Math.abs(segs[0].start - clip?.start) > 0.01 || Math.abs(segs[0].end - clip?.end) > 0.01));
+    const framing = clip?.crop_overrides && typeof clip.crop_overrides === 'object' ? clip.crop_overrides : null;
+    const custom = framing ? Object.keys(framing).filter((k) => k !== 'cuts').length : 0;
+    const zones = framing ? (Array.isArray(framing.cuts) ? framing.cuts.length + 1 : 1) : null;
+    const captionStyle = typeof clip?.caption_style === 'object' ? clip?.caption_style?.style : clip?.caption_style;
+    const hookText = activeLayers?.hook?.text || burnedHook || clip?.auto_hook?.text;
+    const hookDuration = activeLayers?.hook?.duration || clip?.auto_hook?.duration_seconds;
+    const chain = clip?.audio_fx?.chain;
+    const summaryRows = [
+        { tab: 'trim', label: 'trim', changed: trimmed, fact: [duration, segmentCount != null ? `${segmentCount} segment${segmentCount === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ') },
+        { tab: 'frame', label: 'framing', changed: custom > 0, fact: zones != null ? `${zones} zone${zones === 1 ? '' : 's'} · ${custom} custom` : null },
+        { tab: 'subs', label: 'subtitles', changed: !!(captionStyle || burnedSubs || activeLayers?.subtitles), fact: [captionStyle || 'default style', burnedSubs ? 'burned' : null].filter(Boolean).join(' · ') },
+        { tab: 'hook', label: 'hook', changed: !!hookText, fact: [hookText ? `“${hookText}”` : null, hookDuration ? `${hookDuration} s` : null].filter(Boolean).join(' · ') },
+        { tab: 'audio', label: 'audio', changed: !!chain?.length, fact: chain?.length != null ? `${chain.length} effect${chain.length === 1 ? '' : 's'}` : null },
+    ].map((row) => {
+        const groups = { trim: ['format'], frame: ['safe'], hook: ['opening'], audio: ['audio'] };
+        const warning = items.some((item) => groups[row.tab]?.includes(item.group) && ['warn', 'fail'].includes(item.status));
+        return { ...row, status: warning ? 'warning' : row.changed ? 'changed' : 'default' };
+    });
     return (
         <Modal inline={inline} isOpen={isOpen} onClose={onClose} eyebrow="BEFORE YOU POST" title={`checklist · clip #${clipIndex + 1}`} size="md"
             footer={(
@@ -73,6 +100,18 @@ export default function ChecklistModal({ inline = false, isOpen, onClose, jobId,
                 <p className="text-sm text-muted flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> measuring the clip…</p>
             )}
             {data?.error && <p className="text-sm text-danger">{data.error}</p>}
+            {inline && <section className="mb-4" aria-label="edit summary">
+                <p className="eyebrow mb-1.5">EDIT SUMMARY</p>
+                <div className="divide-y divide-rule border border-rule rounded-input">
+                    {summaryRows.map((row) => <div key={row.tab} className="flex items-center gap-2 px-3 py-2 text-xs">
+                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${row.status === 'warning' ? 'bg-warn' : row.status === 'changed' ? 'bg-ok' : 'bg-muted'}`} />
+                        <span className="w-16 shrink-0 text-ink2">{row.label}</span>
+                        <span className={`w-16 shrink-0 ${row.status === 'warning' ? 'text-warn' : 'text-muted'}`}>{row.status}</span>
+                        <span className="min-w-0 flex-1 truncate text-muted readout">{row.fact || '—'}</span>
+                        <button type="button" onClick={() => onFix?.(row.tab)} className="btn-quiet btn-sm shrink-0">go to</button>
+                    </div>)}
+                </div>
+            </section>}
             <div className="space-y-4">
                 {GROUPS.map(([key, label]) => {
                     const rows = items.filter((i) => i.group === key);
