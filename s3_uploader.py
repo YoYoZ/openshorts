@@ -1,9 +1,39 @@
 import os
 from dotenv import load_dotenv
 load_dotenv()
-import boto3
-from botocore.exceptions import ClientError
 import logging
+
+# Patchable module attributes preserve the existing test seam without loading
+# the AWS SDK when the API module is imported.
+boto3 = None
+Config = None
+ClientError = None
+
+
+def _get_boto3():
+    global boto3, Config, ClientError
+    if boto3 is None:
+        import boto3 as sdk
+        from botocore.config import Config as S3Config
+        from botocore.exceptions import ClientError as S3ClientError
+        boto3, Config, ClientError = sdk, S3Config, S3ClientError
+    return boto3
+
+
+def _get_client_error():
+    global ClientError
+    if ClientError is None:
+        from botocore.exceptions import ClientError as S3ClientError
+        ClientError = S3ClientError
+    return ClientError
+
+
+def _get_config():
+    global Config
+    if Config is None:
+        from botocore.config import Config as S3Config
+        Config = S3Config
+    return Config
 
 # Configure silent logging for boto3 and botocore
 logging.getLogger('boto3').setLevel(logging.CRITICAL)
@@ -24,7 +54,7 @@ def upload_file_to_s3(file_path, bucket_name, s3_key):
     if not access_key or not secret_key:
         return False
 
-    s3_client = boto3.client(
+    s3_client = _get_boto3().client(
         's3',
         aws_access_key_id=access_key,
         aws_secret_access_key=secret_key,
@@ -35,13 +65,10 @@ def upload_file_to_s3(file_path, bucket_name, s3_key):
         # Given the bucket name, it might be for a web app.
         s3_client.upload_file(file_path, bucket_name, s3_key)
         return True
-    except ClientError:
-        return False
     except Exception:
         return False
 
 
-from botocore.config import Config
 import json
 import time as time_module
 
@@ -61,12 +88,12 @@ def get_s3_client():
     if not access_key or not secret_key:
         return None
 
-    return boto3.client(
+    return _get_boto3().client(
         's3',
         aws_access_key_id=access_key,
         aws_secret_access_key=secret_key,
         region_name=region,
-        config=Config(signature_version='s3v4')
+        config=_get_config()(signature_version='s3v4')
     )
 
 def generate_presigned_url(bucket_name, object_key, expiration=3600):
@@ -80,7 +107,7 @@ def generate_presigned_url(bucket_name, object_key, expiration=3600):
                                                             'Key': object_key},
                                                     ExpiresIn=expiration)
         return response
-    except ClientError as e:
+    except _get_client_error() as e:
         logger.error(e)
         return None
 

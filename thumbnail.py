@@ -4,9 +4,28 @@ import uuid
 import json
 from concurrent.futures import ThreadPoolExecutor
 
-from google import genai
-from google.genai import types
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
+
+# Keep patchable module attributes for callers/tests while deferring the SDK
+# until thumbnail generation actually needs it.
+genai = None
+types = None
+
+
+def _get_genai():
+    global genai
+    if genai is None:
+        from google import genai as sdk
+        genai = sdk
+    return genai
+
+
+def _get_genai_types():
+    global types
+    if types is None:
+        from google.genai import types as sdk_types
+        types = sdk_types
+    return types
 
 # Text/analysis model (titles, concepts, description). Deliberately NOT tied to
 # GEMINI_MODEL: the pipeline runs flash-lite for a closed-choice layout pick,
@@ -48,7 +67,7 @@ def _frame_parts(video_path, n=TITLE_FRAMES, width=TITLE_FRAME_WIDTH):
     """Evenly spaced frames as Gemini image parts (empty list on any failure)."""
     try:
         from layout_picker import sample_frames
-        return [types.Part.from_bytes(data=b, mime_type="image/jpeg")
+        return [_get_genai_types().Part.from_bytes(data=b, mime_type="image/jpeg")
                 for b in sample_frames(video_path, n=n, width=width)]
     except Exception as e:
         print(f"⚠️ [Thumbnail] Could not sample frames: {e}")
@@ -74,7 +93,7 @@ def analyze_video_for_titles(api_key, video_path, transcript=None):
     else:
         print("🎬 [Thumbnail] Using pre-computed transcript (Whisper already done)...")
 
-    client = genai.Client(api_key=api_key)
+    client = _get_genai().Client(api_key=api_key)
     frames = _frame_parts(video_path)
     language = transcript.get("language", "en")
     segments = transcript.get("segments", [])
@@ -117,7 +136,7 @@ OUTPUT JSON:
     response = client.models.generate_content(
         model=TEXT_MODEL,
         contents=frames + [brainstorm_prompt],
-        config=types.GenerateContentConfig(response_mime_type="application/json"),
+        config=_get_genai_types().GenerateContentConfig(response_mime_type="application/json"),
     )
     try:
         draft = _parse_json(response.text)
@@ -166,7 +185,7 @@ OUTPUT JSON:
     response = client.models.generate_content(
         model=TEXT_MODEL,
         contents=[critic_prompt],
-        config=types.GenerateContentConfig(response_mime_type="application/json"),
+        config=_get_genai_types().GenerateContentConfig(response_mime_type="application/json"),
     )
     try:
         picked = _parse_json(response.text)
@@ -197,7 +216,7 @@ def refine_titles(api_key, context, user_message, conversation_history=None):
     """
     Takes video context + user feedback and returns refined title suggestions.
     """
-    client = genai.Client(api_key=api_key)
+    client = _get_genai().Client(api_key=api_key)
 
     history_text = ""
     if conversation_history:
@@ -234,7 +253,7 @@ OUTPUT JSON:
     response = client.models.generate_content(
         model=TEXT_MODEL,
         contents=[prompt],
-        config=types.GenerateContentConfig(
+        config=_get_genai_types().GenerateContentConfig(
             response_mime_type="application/json"
         )
     )
@@ -406,7 +425,7 @@ OUTPUT JSON:
     response = client.models.generate_content(
         model=TEXT_MODEL,
         contents=[prompt],
-        config=types.GenerateContentConfig(response_mime_type="application/json"),
+        config=_get_genai_types().GenerateContentConfig(response_mime_type="application/json"),
     )
     try:
         concepts = _parse_json(response.text).get("concepts", [])
@@ -597,7 +616,7 @@ def _image_part(path):
     and odd modes all arrive the same way)."""
     buf = io.BytesIO()
     Image.open(path).convert("RGB").save(buf, "JPEG", quality=92)
-    return types.Part.from_bytes(data=buf.getvalue(), mime_type="image/jpeg")
+    return _get_genai_types().Part.from_bytes(data=buf.getvalue(), mime_type="image/jpeg")
 
 
 def _generate_one(client, concept, reference_images, out_path, burn_text):
@@ -629,9 +648,9 @@ Style: high contrast, saturated colours, crisp subject separation, cinematic lig
     response = client.models.generate_content(
         model=IMAGE_MODEL,
         contents=reference_images + [prompt],
-        config=types.GenerateContentConfig(
+        config=_get_genai_types().GenerateContentConfig(
             response_modalities=["TEXT", "IMAGE"],
-            image_config=types.ImageConfig(aspect_ratio="16:9", image_size="2K"),
+            image_config=_get_genai_types().ImageConfig(aspect_ratio="16:9", image_size="2K"),
         ),
     )
     if not response.parts:
@@ -660,7 +679,7 @@ def generate_thumbnail(api_key, title, session_id, face_image_path=None, bg_imag
     person reference when the user picked a frame instead of uploading a photo.
     Returns [{"url", "text", "why"}] (only the ones that rendered).
     """
-    client = genai.Client(api_key=api_key)
+    client = _get_genai().Client(api_key=api_key)
     output_dir = os.path.join("output", "thumbnails", session_id)
     os.makedirs(output_dir, exist_ok=True)
 
@@ -731,7 +750,7 @@ def generate_youtube_description(api_key, title, transcript_segments, language, 
     Uses Gemini to generate a YouTube description with chapter markers from transcript segments.
     Returns: { "description": "full description text with chapters" }
     """
-    client = genai.Client(api_key=api_key)
+    client = _get_genai().Client(api_key=api_key)
 
     # Format segments for the prompt
     formatted_segments = []

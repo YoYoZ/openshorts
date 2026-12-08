@@ -425,6 +425,7 @@ function App() {
     else action();
   };
   const warmedScenes = useRef(new Set());
+  const warmedSubtitleSettings = useRef(new Set());
   const [focusCmd, setFocusCmd] = useState(null);       // { name, n } keyboard command
   const [showWorkspaceKeys, setShowWorkspaceKeys] = useState(false);
   // Workspace tab: clip | trim | frame | subs | hook | check. Kept when
@@ -455,6 +456,12 @@ function App() {
     if (warmedScenes.current.has(key)) return;
     warmedScenes.current.add(key);
     apiJson(`/api/clip/${jobId}/${focusIdx}/scenes`).catch(() => {});
+    // SubtitleModal also fetches the global defaults on open. This settings
+    // GET is a cheap read; the transcript GET may trigger a remote restore.
+    if (!warmedSubtitleSettings.current.has(key)) {
+      warmedSubtitleSettings.current.add(key);
+      apiJson('/api/settings').catch(() => {});
+    }
   }, [focusIdx, jobId]);
   // Renders made in one card (workspace or grid) land in the job metadata;
   // re-reading it on every workspace switch keeps the other copy current.
