@@ -84,8 +84,16 @@ export default function HookModal({ inline = false, shell = false, onHookOverlay
     const dragY = (event) => {
         const bounds = previewRef.current?.getBoundingClientRect();
         if (!bounds) return;
-        const raw = Math.max(0, Math.min(0.9, (event.clientY - bounds.top) / bounds.height - 0.05));
-        setY(event.altKey ? raw : Math.max(0.15, Math.min(0.63, raw)));
+        const boxHeight = Math.min(0.24, 0.07 * size);
+        setPosition('custom');
+        setY(Math.max(0, Math.min(1 - boxHeight, (event.clientY - bounds.top) / bounds.height - boxHeight / 2)));
+    };
+    const snapY = () => {
+        const boxHeight = Math.min(0.24, 0.07 * size);
+        const topEdge = 0.15;
+        const bottomEdge = 0.75 - boxHeight;
+        setY((current) => Math.abs(current - topEdge) <= 0.03 ? topEdge
+            : Math.abs(current - bottomEdge) <= 0.03 ? bottomEdge : current);
     };
     // Size multiplier (1 = the style's default); old prefs stored S/M/L.
     const LEGACY_SIZES = { S: 0.8, M: 1.0, L: 1.3 };
@@ -122,11 +130,15 @@ export default function HookModal({ inline = false, shell = false, onHookOverlay
             <div className="absolute inset-x-0 top-0 h-[15%] bg-red-500/20"><span className="text-[9px] text-white/80">YouTube UI</span></div>
             <div className="absolute inset-x-0 bottom-0 h-[25%] bg-red-500/20"><span className="text-[9px] text-white/80">YouTube UI</span></div>
             <div className="absolute right-0 top-0 h-[75%] w-[12%] bg-red-500/20" />
-            <div className="absolute left-0 right-[12%] h-[12%] border border-dashed border-white/80 bg-black/10 cursor-grab active:cursor-grabbing touch-none pointer-events-auto" style={{ top: `${y * 100}%` }}
-                onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); dragY(e); }} onPointerMove={(e) => { if (e.buttons) dragY(e); }} title="drag hook; hold alt to enter the YouTube UI zones" />
+            <div className="absolute left-0 right-[12%] border border-dashed border-white/80 bg-black/10 cursor-grab active:cursor-grabbing touch-none pointer-events-auto"
+                style={{ top: `${y * 100}%`, height: `${Math.min(24, 7 * size)}%` }}
+                onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); dragY(e); }} onPointerMove={(e) => { if (e.buttons) dragY(e); }} onPointerUp={snapY} title="drag the hook up or down; corner handle resizes">
+                <span onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={(e) => { if (e.buttons) { const r = previewRef.current?.getBoundingClientRect(); if (r) setSize(Math.max(0.5, Math.min(2, 0.5 + ((e.clientX - r.left) / r.width) * 1.5))); } }} className="absolute -right-2 -bottom-2 w-4 h-4 rounded-full bg-white border-2 border-black cursor-ew-resize" />
+            </div>
         </div>);
         return () => onHookOverlay(null);
-    }, [inline, shell, isOpen, position, y, onHookOverlay]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- dragY/snapY only read size, which is a dep
+    }, [inline, shell, isOpen, position, y, size, onHookOverlay]);
 
     if (!isOpen) return null;
 
