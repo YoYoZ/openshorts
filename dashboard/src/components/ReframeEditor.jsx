@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { X, Loader2, Crosshair, RotateCcw, AlertCircle, Play, Pause, Scissors, Merge, ListTree, Wand2, Square } from 'lucide-react';
 import IconButton from './IconButton';
 import BusyButton from './BusyButton';
-import { useWorkspaceTimelineDock } from '../lib/workspace';
+import { useWorkspaceTimelineDock, useWorkspaceViewportDock, useWorkspaceViewportOverride } from '../lib/workspace';
 import { getApiUrl } from '../config';
 import { apiJson } from '../lib/api';
 import { useWorkspace, useWorkspaceDirty } from '../lib/workspace';
@@ -117,7 +117,9 @@ function drawOutput(ctx, v, W, H, mode, value, zone, geo) {
 
 export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, onReframed, inline = false, shell = false }) {
     const timelineDock = useWorkspaceTimelineDock();
-    const { timeRef, setTime } = useWorkspace();
+    const viewportDock = useWorkspaceViewportDock();
+    const setViewportOverride = useWorkspaceViewportOverride();
+    const { timeRef, setTime, subscribe } = useWorkspace();
     const { setPart } = useClipDraft();
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -125,6 +127,11 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
     const [overrides, setOverrides] = useState({});   // zone idx -> value (see modeOf)
     const [cuts, setCuts] = useState([]);             // zone edges, clip seconds
     useEffect(() => { if (inline) { setPart('cuts', cuts); setPart('overrides', overrides); } }, [inline, setPart, cuts, overrides]);
+    useEffect(() => {
+        if (!shell) return undefined;
+        setViewportOverride(true);
+        return () => setViewportOverride(false);
+    }, [shell, setViewportOverride]);
     const [cutsChanged, setCutsChanged] = useState(false);
     const [rendering, setRendering] = useState(false);
     const renderLock = useRef(false);
@@ -206,6 +213,15 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
         v.addEventListener('loadedmetadata', go, { once: true });
         return () => v.removeEventListener('loadedmetadata', go);
     }, [data, timeRef]);
+
+    useEffect(() => subscribe((next) => {
+        if (!shell) return;
+        const v = videoRef.current;
+        if (!v || !v.paused || Math.abs(v.currentTime - next) < 0.04) return;
+        const c = Math.min(Math.max(0, next), Math.max(0, duration - 0.01));
+        v.currentTime = c;
+        setT(c);
+    }), [subscribe, duration, shell]);
 
     const togglePlay = useCallback(() => {
         const v = videoRef.current;
@@ -442,13 +458,12 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
                     <>
                         {/* viewport + output */}
                         <div className="flex-1 min-h-0 flex gap-4 p-4">
-                            <div className="flex-1 min-w-0 flex items-center justify-center">
-                            <div ref={viewRef} className="relative w-full select-none bg-black rounded-input overflow-hidden"
-                                    style={{ aspectRatio: `${srcAspect}`, maxHeight: '100%', maxWidth: `calc((100vh - 360px) * ${srcAspect})` }}>
+                            {(() => {
+                                const view = (<div ref={viewRef} className="relative w-full select-none bg-black rounded-input overflow-hidden"
+                                    style={{ aspectRatio: `${srcAspect}`, maxHeight: '100%', maxWidth: shell ? '100%' : `calc((100vh - 360px) * ${srcAspect})` }}>
                                     {shell && <span className="absolute z-10 top-2 left-2 rounded bg-black/65 px-2 py-1 text-[10px] lowercase text-white">source · drag the window</span>}
                                     <video ref={videoRef} src={getApiUrl(data.preview_url)} playsInline preload="auto"
                                         onPause={() => setPlaying(false)} onPlay={() => setPlaying(true)}
-                                        
                                         className="absolute inset-0 w-full h-full object-contain" />
                                     {showsWindow && curMode !== 'auto' && (
                                         <>
@@ -474,7 +489,11 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
                                         );
                                     })}
                                 </div>
-                            </div>
+                                );
+                                return shell
+                                    ? (viewportDock && createPortal(<div className="w-full h-full flex items-center justify-center">{view}</div>, viewportDock))
+                                    : <div className="flex-1 min-w-0 flex items-center justify-center">{view}</div>;
+                            })()}
                             {!shell && <div className="shrink-0 flex flex-col items-center gap-2 order-first">
                                 <canvas ref={canvasRef} width={OUT_W} height={Math.round(OUT_W / outAspect)}
                                     className="rounded-input border border-rule bg-black"

@@ -6,6 +6,8 @@ const EMPTY_WORKSPACE = { time: 0, timeRef: { current: 0 }, setTime: noop, subsc
 
 export function WorkspaceProvider({ jobId, clipIndex, children, onDirtyChange }) {
     const [timelineDock, setTimelineDock] = useState(null);
+    const [viewportDock, setViewportDock] = useState(null);
+    const [viewportOverride, setViewportOverride] = useState(false);
     const [dirty, setDirtyState] = useState(false);
     const onDirtyRef = useRef(onDirtyChange);
     onDirtyRef.current = onDirtyChange;
@@ -64,7 +66,7 @@ export function WorkspaceProvider({ jobId, clipIndex, children, onDirtyChange })
     }, []);
 
     return (
-        <WorkspaceContext.Provider value={{ time, timeRef, setTime, subscribe, dirty, setDirty, timelineDock, setTimelineDock }}>
+        <WorkspaceContext.Provider value={{ time, timeRef, setTime, subscribe, dirty, setDirty, timelineDock, setTimelineDock, viewportDock, setViewportDock, viewportOverride, setViewportOverride }}>
             {children}
         </WorkspaceContext.Provider>
     );
@@ -78,6 +80,16 @@ export function useWorkspace() {
 // eslint-disable-next-line react-refresh/only-export-components -- shared shell slot
 export function useWorkspaceTimelineDock() {
     return useContext(WorkspaceContext)?.timelineDock || null;
+}
+
+// eslint-disable-next-line react-refresh/only-export-components -- shared shell slot
+export function useWorkspaceViewportDock() {
+    return useContext(WorkspaceContext)?.viewportDock || null;
+}
+
+// eslint-disable-next-line react-refresh/only-export-components -- shared shell slot
+export function useWorkspaceViewportOverride() {
+    return useContext(WorkspaceContext)?.setViewportOverride || noop;
 }
 
 // eslint-disable-next-line react-refresh/only-export-components -- the hook belongs with its provider
