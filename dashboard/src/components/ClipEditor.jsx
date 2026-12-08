@@ -174,7 +174,7 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
         window.addEventListener('pointercancel', end);
         return () => { window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); };
     }, []);
-    const [playhead, setPlayhead] = useState(0);
+    const [playhead, setPlayhead] = useState(() => shell ? timeRef.current : 0);
     const [showSource, setShowSource] = useState(() => {
         try { return localStorage.getItem(HIDE_SOURCE_KEY) !== '1'; } catch { return true; }
     });

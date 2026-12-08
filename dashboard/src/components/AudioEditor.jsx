@@ -154,7 +154,7 @@ export default function AudioEditor({ jobId, clipIndex, onApplied, shell = false
     const [busy, setBusy] = useState(null);         // 'preview' | 'apply'
     const [error, setError] = useState(null);
     const [listen, setListen] = useState('original');
-    const [time, setTime] = useState(0);
+    const [time, setTime] = useState(() => shell ? workspace.timeRef.current : 0);
     const [adding, setAdding] = useState('');
     const videoRef = useRef(null);
     const audioRef = useRef(null);
@@ -209,7 +209,20 @@ export default function AudioEditor({ jobId, clipIndex, onApplied, shell = false
         if (!v) return;
         v.pause();
         v.currentTime = Math.min(workspace.timeRef.current, Number.isFinite(v.duration) ? Math.max(0, v.duration - 0.01) : workspace.timeRef.current);
+        setTime(v.currentTime);
     };
+
+    const wsSubscribe = workspace.subscribe;
+    useEffect(() => {
+        if (!shell) return undefined;
+        return wsSubscribe((t) => {
+            const v = videoRef.current;
+            if (!v || !v.paused) return;
+            const next = Math.min(t, Number.isFinite(v.duration) ? Math.max(0, v.duration - 0.01) : t);
+            if (Math.abs(v.currentTime - next) > 1 / 30) v.currentTime = next;
+            setTime(next);
+        });
+    }, [shell, wsSubscribe]);
 
     const update = (i, patch) => setChain((c) => c.map((s, j) => (j === i ? { ...s, ...patch } : s)));
     const move = (i, d) => setChain((c) => {
