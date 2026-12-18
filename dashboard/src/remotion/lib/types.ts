@@ -71,6 +71,8 @@ export interface HookConfig {
   style?: HookStyle;
   /** montserrat | anton | serif; unset = the style's own typeface. */
   font?: HookFont;
+  /** Widest the box may be, as a fraction of the frame (default 0.9). */
+  maxWidth?: number;
   entranceAnimation: HookEntrance;
   displayDurationSec: number;
 }

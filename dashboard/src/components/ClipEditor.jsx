@@ -282,7 +282,7 @@ export default function ClipEditor({ jobId, clipIndex, clipTitle, onClose, onRer
         return JSON.stringify(segments) !== JSON.stringify(renderedSegments)
             || framing !== renderedFraming;
     }, [segments, renderedSegments, framing, renderedFraming]);
-    useWorkspaceDirty(shell && dirty);
+    useWorkspaceDirty(shell && dirty && !rendering);
 
     // Trim bounds: with the source gone, cuts must stay inside the range the
     // canonical file was rendered from.

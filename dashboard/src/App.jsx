@@ -420,6 +420,9 @@ function App() {
   const [focusIdx, setFocusIdx] = useState(null);       // original clip index in the workspace
   const [workspaceDirty, setWorkspaceDirty] = useState(false);
   const [pendingWorkspaceAction, setPendingWorkspaceAction] = useState(null);
+  // Saved or reverted while the question was up: nothing left to ask about.
+  useEffect(() => { if (!workspaceDirty) setPendingWorkspaceAction(null); }, [workspaceDirty]);
+  const [draftReset, setDraftReset] = useState(0);   // bumped by "discard": the shared draft reloads what is saved
   const requestWorkspaceAction = (action) => {
     if (workspaceDirty) setPendingWorkspaceAction(() => action);
     else action();
@@ -842,6 +845,7 @@ function App() {
       clips[index] = {
         ...clips[index],
         video_url: data.new_video_url,
+        card_key: undefined,
         start: data.start,
         end: data.end,
         recipe: data.recipe,
@@ -2733,19 +2737,18 @@ function App() {
         const clip = results.clips[focusIdx];
         const chk = clipChecks[focusIdx];
         const tabs = [
-          ['trim', 'trim', '1', !!clip.recipe, false],
-          ['frame', 'framing', '2', !!(clip.recipe?.framing || (clip.crop_overrides && Object.keys(clip.crop_overrides).length)), false],
-          ['subs', 'subtitles', '3', !!(clip.caption_style || clip.caption_words), false],
-          ['hook', 'hook', '4', !!clip.auto_hook?.text, false],
-          ['audio', 'audio', '5', !!clip.audio_fx?.chain?.length, false],
-          ['check', 'check', '6', !!chk && !chk.fail && !chk.warn, !!(chk?.fail || chk?.warn)],
-          // Title, description and publishing: after the edit, not before it.
-          ['clip', 'clip', '7', false, false],
+          ['clip', 'clip', '1', false, false],
+          ['trim', 'trim', '2', !!clip.recipe, false],
+          ['frame', 'framing', '3', !!(clip.recipe?.framing || (clip.crop_overrides && Object.keys(clip.crop_overrides).length)), false],
+          ['subs', 'subtitles', '4', !!(clip.caption_style || clip.caption_words), false],
+          ['hook', 'hook', '5', !!clip.auto_hook?.text, false],
+          ['audio', 'audio', '6', !!clip.audio_fx?.chain?.length, false],
+          ['check', 'check', '7', !!chk && !chk.fail && !chk.warn, !!(chk?.fail || chk?.warn)],
         ];
         const backToClip = () => setWsTab('clip');
         return (
           <WorkspaceProvider key={`${jobId}:${focusIdx}`} jobId={jobId} clipIndex={focusIdx} onDirtyChange={setWorkspaceDirty}>
-          <ClipDraftProvider jobId={jobId} clipIndex={focusIdx}>
+          <ClipDraftProvider jobId={jobId} clipIndex={focusIdx} savedHook={clip.auto_hook || null} version={clip.video_url || ''} resetKey={draftReset}>
           <div className="fixed inset-0 z-40 app-bg flex flex-col animate-fade">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 sm:px-4 py-2.5 glass-bar shrink-0">
               <button type="button" onClick={() => requestWorkspaceAction(() => setFocusIdx(null))} className="btn-ghost btn-sm" title="back to the clip list (Esc)">
@@ -2813,7 +2816,7 @@ function App() {
                 <div className="space-y-2">{WORKSPACE_KEYS.map((item) => <div key={item.key} className="flex gap-3 text-xs"><kbd className="w-28 shrink-0 font-mono text-muted">{item.key}</kbd><span className="lowercase">{item.action}{item.detail ? ` · ${item.detail}` : ''}</span></div>)}</div>
               </div>
             </div>}
-            {pendingWorkspaceAction && <div className="flex items-center justify-center gap-3 px-3 py-2 border-b border-rule bg-paper2 text-xs lowercase"><span>unsaved changes in {tabs.find(([id]) => id === wsTab)?.[1] || wsTab}</span><button className="btn-danger btn-sm" onClick={() => { const action = pendingWorkspaceAction; setPendingWorkspaceAction(null); setWorkspaceDirty(false); action(); }}>discard</button><button className="btn-ghost btn-sm" onClick={() => setPendingWorkspaceAction(null)}>keep editing</button></div>}
+            {pendingWorkspaceAction && <div className="flex items-center justify-center gap-3 px-3 py-2 border-b border-rule bg-paper2 text-xs lowercase"><span>unsaved changes in {tabs.find(([id]) => id === wsTab)?.[1] || wsTab}</span><button className="btn-danger btn-sm" onClick={() => { const action = pendingWorkspaceAction; setPendingWorkspaceAction(null); setWorkspaceDirty(false); setDraftReset((n) => n + 1); try { localStorage.removeItem(`subtitle-draft:${jobId}:${focusIdx}`); } catch { /* storage off */ } action(); }}>discard</button><button className="btn-ghost btn-sm" onClick={() => setPendingWorkspaceAction(null)}>keep editing</button></div>}
             <div className="flex-1 min-h-0">
               <EditorShell overlay={wsTab === 'hook' ? hookOverlay : null}>
               {wsTab === 'trim' ? (
@@ -2875,7 +2878,7 @@ function App() {
                       onPanelClose={backToClip}
                       onOpenTab={(_, tab) => setWsTab(tab)}
                       onSchedule={scheduleOne}
-                      key={`focus-${jobId}-${focusIdx}-${clip.video_url || ''}`}
+                      key={`focus-${jobId}-${focusIdx}-${clip.card_key ?? (clip.video_url || '')}`}
                       clip={clip}
                       index={focusIdx}
                       jobId={jobId}

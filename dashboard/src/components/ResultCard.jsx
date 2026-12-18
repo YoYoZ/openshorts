@@ -383,6 +383,14 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
     // here would silently drop those burns — chain via server FFmpeg instead.
     const hasServerBurns = /(^|_)(subtitled|hook|hooked)_/.test(serverVideoFile || '');
 
+    // Tell the app which file this clip is now. Without it a card mounted later
+    // (after a visit to another tab) starts from the old file, and its next
+    // render drops this one's captions or hook. card_key keeps this card
+    // mounted, with whatever was edited while the render ran.
+    const recordRender = (url, extra = {}) => {
+        if (shell) onClipPatch?.(index, { ...extra, video_url: url, card_key: clip.card_key ?? (clip.video_url || '') });
+    };
+
     // The hook currently burned into the server file (auto-hook or a manual
     // one). /api/hook REPLACES it; tracked locally so the modal stays honest
     // after edits without refetching the job.
@@ -537,6 +545,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
             if (data.new_video_url) {
                 const serverUrl = getApiUrl(data.new_video_url);
                 setServerVideoFile(data.new_video_url.split('/').pop());
+                recordRender(data.new_video_url);
                 const remaining = { ...activeLayers, subtitles: null };
                 setActiveLayers(remaining);
                 if (remaining.hook || remaining.effects) {
@@ -584,7 +593,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                 setCurrentVideoUrl(blobUrl);
                 if (videoRef.current) videoRef.current.load();
                 closeSubtitleEditor();
-                return;
+                return true;
             }
 
             // Fallback: legacy FFmpeg, rendered server-side in the background
@@ -630,6 +639,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
             if (data.new_video_url) {
                 const serverUrl = getApiUrl(data.new_video_url);
                 setServerVideoFile(data.new_video_url.split('/').pop());
+                recordRender(data.new_video_url);
                 // Subtitles are burned into the server file now — drop the
                 // browser subtitle layer and re-compose any remaining browser
                 // layers (hook/effects) over the new file so they aren't lost.
@@ -649,6 +659,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                 }
                 if (videoRef.current) videoRef.current.load();
                 closeSubtitleEditor();
+                return true;
             }
         } catch (e) {
             if (alive.current) { setEditError(e.message); setTimeout(() => alive.current && setEditError(null), 5000); }
@@ -679,7 +690,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                 setCurrentVideoUrl(blobUrl);
                 if (videoRef.current) videoRef.current.load();
                 closeHookEditor();
-                return;
+                return true;
             }
 
             // Fallback: legacy FFmpeg
@@ -712,9 +723,11 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
             if (data.new_video_url) {
                 setCurrentVideoUrl(getApiUrl(data.new_video_url));
                 setServerVideoFile(data.new_video_url.split('/').pop());
+                recordRender(data.new_video_url, { auto_hook: data.burned_hook });
                 setBurnedHook(data.burned_hook?.text ?? payload.text ?? null);
                 if (videoRef.current) videoRef.current.load();
                 closeHookEditor();
+                return true;
             }
         } catch (e) {
             if (alive.current) { setEditError(e.message); setTimeout(() => alive.current && setEditError(null), 5000); }
@@ -745,6 +758,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
             if (data.new_video_url) {
                 setCurrentVideoUrl(getApiUrl(data.new_video_url));
                 setServerVideoFile(data.new_video_url.split('/').pop());
+                recordRender(data.new_video_url, { auto_hook: null });
                 setBurnedHook(null);
                 if (videoRef.current) videoRef.current.load();
                 closeHookEditor();
@@ -1519,6 +1533,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                 applyPending={backgroundRender.hook}
                 videoUrl={originalVideoUrl}
                 initialText={clip.viral_hook_text}
+                savedHook={clip.auto_hook || null}
                 durationInSeconds={(Number(clip.end) || 0) - (Number(clip.start) || 0) || 30}
                 existingSubtitles={activeLayers.subtitles}
                 hasCaptions={!!activeLayers.subtitles || /(^|_)subtitled_/.test(serverVideoFile || '')}

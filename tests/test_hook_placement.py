@@ -178,10 +178,11 @@ class TestAddHookToVideo:
                                          layout_ranges=[{"start": 0, "end": 30, "layout": "track"}])
         y = self._overlay_y(calls["cmd"])
         assert result["position"] == "auto"
-        # The whole drawn box (its measured height) is off the head.
+        # Off the face itself. The margin under the chin may be touched: the box
+        # is narrow (button rail) and must also end above the captions.
         assert result["y"] != pytest.approx(hook_placement.LEGACY_TOP)
-        assert hook_placement.face_cost(
-            (0.0, y / 1920, 1.0, y / 1920 + result["height"]), [[face]]) == 0
+        assert y / 1920 >= face[3]
+        assert y / 1920 + result["height"] <= hook_placement.BOTTOM_CAPTIONS[0] + 1e-3
         assert y / 1920 == pytest.approx(result["y"], abs=0.001)
 
     def test_auto_without_frames_keeps_the_top_spot(self, fake_ffmpeg, monkeypatch, tmp_path):
@@ -189,5 +190,29 @@ class TestAddHookToVideo:
         import hook_placement
         monkeypatch.setattr(hook_placement, "detect_faces", lambda *a, **k: None)
         assert hooks.add_hook_to_video(video, "Hi", str(tmp_path / "out.mp4"), position="auto",
-                                       layout_ranges=[]) is True
+                                       layout_ranges=[])["y"] == pytest.approx(0.20)
         assert self._overlay_y(calls["cmd"]) == int(1920 * 0.20)
+
+    @pytest.mark.parametrize("style", ["pill", "outline_yellow", "dark"])
+    @pytest.mark.parametrize("layout", ["track", "split"])
+    @pytest.mark.parametrize("faces", [None, [], [(0.2, 0.16, 0.8, 0.5)], [(0.0, 0.0, 1.0, 1.0)]])
+    def test_auto_never_enters_the_platform_ui(self, fake_ffmpeg, monkeypatch, tmp_path, style, layout, faces):
+        hooks, calls, video = fake_ffmpeg
+        import hook_placement
+        monkeypatch.setattr(hook_placement, "detect_faces",
+                            lambda *a, **k: None if faces is None else [faces] * 6)
+        widths = []
+        draw = hooks.create_hook_image
+
+        def spy(*a, **k):
+            out = draw(*a, **k)
+            widths.append(out[1])
+            return out
+        monkeypatch.setattr(hooks, "create_hook_image", spy)
+        result = hooks.add_hook_to_video(
+            video, "Why nobody tells you the truth about this one weird spell",
+            str(tmp_path / "out.mp4"), position="auto", duration=5, style=style,
+            layout_ranges=[{"start": 0, "end": 30, "layout": layout}])
+        top = self._overlay_y(calls["cmd"]) / 1920
+        assert 0.15 - 1e-3 <= top and top + result["height"] <= 0.75 + 1e-3
+        assert widths[-1] <= 1080 * 0.76 + 1   # clear of the button rail on both sides

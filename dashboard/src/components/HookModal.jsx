@@ -70,16 +70,43 @@ function loadHookPrefs() {
     try { return JSON.parse(localStorage.getItem('os_hook_prefs')) || {}; } catch { return {}; }
 }
 
-export default function HookModal({ inline = false, shell = false, onHookOverlay, isOpen, onClose, onGenerate, onApplyAll, bulkCount = 0, bulkProgress, onRemove, isProcessing, applyPending = false, videoUrl, initialText, durationInSeconds, existingSubtitles, hasCaptions, serverRender, burnedHook }) {
+// The platform's own UI, as the overlay shades it (hook_placement.py holds
+// the same limits for "auto").
+const SAFE_TOP = 0.15;
+const SAFE_BOTTOM = 0.75;
+// "auto" also keeps clear of the button rail on the right.
+const AUTO_MAX_WIDTH = 0.76;
+const TOP_OF = { top: 0.2, center: 0.45, bottom: 0.6 };
+
+const LEGACY_SIZES = { S: 0.8, M: 1.0, L: 1.3 };
+function hookFormState(saved, text, prefs) {
+    const size = saved ? saved.scale : prefs.size;
+    return {
+        text: saved?.text || text || 'POV: You are using the viral hook feature',
+        position: (saved ? saved.position : prefs.pos) || 'auto',
+        y: (saved ? saved.y : prefs.y) ?? 0.3,
+        size: typeof size === 'number' ? size : (LEGACY_SIZES[size] ?? 1.0),
+        style: (saved ? saved.style : prefs.style) || 'pill',
+        font: (saved ? saved.font : prefs.font) || null,
+        entranceAnimation: prefs.entranceAnimation || 'spring',
+        displayDuration: saved?.duration_seconds || 5,
+    };
+}
+// The height only counts when it is the user's own ("custom").
+const formKey = (f) => JSON.stringify({ ...f, y: f.position === 'custom' ? f.y : null });
+
+export default function HookModal({ inline = false, shell = false, onHookOverlay, isOpen, onClose, onGenerate, onApplyAll, bulkCount = 0, bulkProgress, onRemove, isProcessing, applyPending = false, videoUrl, initialText, durationInSeconds, existingSubtitles, hasCaptions, serverRender, burnedHook, savedHook = null }) {
     const workspace = useWorkspace();
     const timelineDock = useWorkspaceTimelineDock();
-    const { setPart } = useClipDraft();
-    const prefs = loadHookPrefs();
-    const [text, setText] = useState(initialText || 'POV: You are using the viral hook feature');
+    const { setPart, releasePart, resetKey } = useClipDraft();
+    // Opens on the hook burned into this clip; a clip without one opens on
+    // the last used look.
+    const [initial, setInitial] = useState(() => hookFormState(savedHook, initialText, loadHookPrefs()));
+    const [text, setText] = useState(initial.text);
     // Stored as `pos`, not `position`: before 'auto' existed every save wrote
     // 'top' whether or not the user ever touched the control.
-    const [position, setPosition] = useState(prefs.pos || 'auto');
-    const [y, setY] = useState(typeof prefs.y === 'number' ? prefs.y : 0.3);
+    const [position, setPosition] = useState(initial.position);
+    const [y, setY] = useState(initial.y);
     const previewRef = useRef(null);
     const dragY = (event) => {
         const bounds = previewRef.current?.getBoundingClientRect();
@@ -90,40 +117,56 @@ export default function HookModal({ inline = false, shell = false, onHookOverlay
     };
     const snapY = () => {
         const boxHeight = Math.min(0.24, 0.07 * size);
-        const topEdge = 0.15;
-        const bottomEdge = 0.75 - boxHeight;
+        const topEdge = SAFE_TOP;
+        const bottomEdge = SAFE_BOTTOM - boxHeight;
         setY((current) => Math.abs(current - topEdge) <= 0.03 ? topEdge
             : Math.abs(current - bottomEdge) <= 0.03 ? bottomEdge : current);
     };
     // Size multiplier (1 = the style's default); old prefs stored S/M/L.
-    const LEGACY_SIZES = { S: 0.8, M: 1.0, L: 1.3 };
-    const [size, setSize] = useState(
-        typeof prefs.size === 'number' ? prefs.size : (LEGACY_SIZES[prefs.size] ?? 1.0));
-    const [style, setStyle] = useState(prefs.style || 'pill');
+    const [size, setSize] = useState(initial.size);
+    const [style, setStyle] = useState(initial.style);
     // null = follow the style's own typeface.
-    const [font, setFont] = useState(prefs.font || null);
+    const [font, setFont] = useState(initial.font);
     const effectiveFont = font || styleFont(style);
-    const [entranceAnimation, setEntranceAnimation] = useState(prefs.entranceAnimation || 'spring');
-    const [displayDuration, setDisplayDuration] = useState(5);
+    const [entranceAnimation, setEntranceAnimation] = useState(initial.entranceAnimation);
+    const [displayDuration, setDisplayDuration] = useState(initial.displayDuration);
     const [timelineTime, setTimelineTime] = useState(workspace.time);
     const wsSubscribe = workspace.subscribe;
     useEffect(() => (shell ? wsSubscribe(setTimelineTime) : undefined), [shell, wsSubscribe]);
+
+    const form = { text, position, y, size, style, font, entranceAnimation, displayDuration };
+    const dirty = formKey(form) !== formKey(initial);
+    // "auto": where the server put it; a hook placed before the limits above
+    // existed is shown where a new render would move it once edited.
+    const savedAutoY = savedHook?.position === 'auto' && typeof savedHook.y === 'number' ? savedHook.y : TOP_OF.top;
+    const autoY = dirty ? Math.max(SAFE_TOP, savedAutoY) : savedAutoY;
+    const revert = (v) => {
+        setText(v.text); setPosition(v.position); setY(v.y); setSize(v.size); setStyle(v.style);
+        setFont(v.font); setEntranceAnimation(v.entranceAnimation); setDisplayDuration(v.displayDuration);
+    };
+    // Discarded from the workspace: this editor stays mounted between tabs.
+    const lastReset = useRef(resetKey);
+    useEffect(() => {
+        if (lastReset.current === resetKey) return;
+        lastReset.current = resetKey;
+        revert(initial);
+    }, [resetKey, initial]);
 
     // Build hook config for Remotion preview
     const hookConfig = {
         text: text || 'enter your text…',
         position,
-        y,
+        y: position === 'auto' ? autoY : y,
         size,
         style,
         font: effectiveFont,
+        maxWidth: position === 'auto' ? (dirty ? AUTO_MAX_WIDTH : savedHook?.max_width) : undefined,
         entranceAnimation,
         displayDurationSec: displayDuration,
     };
-    const initial = useRef({ text: initialText || 'POV: You are using the viral hook feature', position: prefs.pos || 'auto', y: typeof prefs.y === 'number' ? prefs.y : 0.3, size: typeof prefs.size === 'number' ? prefs.size : (LEGACY_SIZES[prefs.size] ?? 1.0), style: prefs.style || 'pill', font: prefs.font || null, entranceAnimation: prefs.entranceAnimation || 'spring', displayDuration: 5 });
-    const dirty = JSON.stringify({ text, position, y, size, style, font, entranceAnimation, displayDuration }) !== JSON.stringify(initial.current);
-    useWorkspaceDirty(shell && dirty);
-    React.useEffect(() => { if (inline) setPart('hook', hookConfig); }, [inline, setPart, text, position, y, size, style, effectiveFont, entranceAnimation, displayDuration]);
+    useWorkspaceDirty(shell && isOpen && dirty && !applyPending);
+    useEffect(() => (inline && isOpen ? () => releasePart('hook') : undefined), [inline, isOpen, releasePart]);
+    React.useEffect(() => { if (inline && isOpen) setPart('hook', hookConfig); }, [inline, isOpen, setPart, text, position, y, autoY, size, style, effectiveFont, entranceAnimation, displayDuration]);
     React.useEffect(() => {
         if (!inline || !shell || !isOpen || position !== 'custom' || !onHookOverlay) return undefined;
         onHookOverlay(<div ref={previewRef} className="absolute inset-0 z-20 pointer-events-none">
@@ -299,13 +342,16 @@ export default function HookModal({ inline = false, shell = false, onHookOverlay
                             <SegmentedControl
                                 options={POSITION_OPTIONS}
                                 value={position}
-                                onChange={(next) => { setPosition(next); if (next !== 'custom') setY(0.3); }}
+                                onChange={(next) => {
+                                    if (next === 'custom' && position !== 'custom') setY(Math.max(SAFE_TOP, position === 'auto' ? autoY : TOP_OF[position]));
+                                    setPosition(next);
+                                }}
                                 size="sm"
                             />
                             {position === 'auto' && (
                                 <p className="text-[11px] text-muted mt-1.5 leading-relaxed">
-                                    Placed where it covers no face and no captions.
-                                    The preview shows it at the top.
+                                    Placed clear of the app's buttons and the captions, and
+                                    off faces where it can. A new spot is picked when you apply.
                                 </p>
                             )}
                             {position === 'bottom' && hasCaptions && (
@@ -392,7 +438,7 @@ export default function HookModal({ inline = false, shell = false, onHookOverlay
                     </div>
 
                     <div className="flex gap-2 mt-5 shrink-0">
-                        {shell ? (dirty && <button onClick={() => { const v = initial.current; setText(v.text); setPosition(v.position); setY(v.y); setSize(v.size); setStyle(v.style); setFont(v.font); setEntranceAnimation(v.entranceAnimation); setDisplayDuration(v.displayDuration); }} className="btn-quiet btn-sm">revert</button>) : <button onClick={onClose} className="btn-ghost">cancel</button>}
+                        {shell ? (dirty && <button onClick={() => revert(initial)} className="btn-quiet btn-sm">revert</button>) : <button onClick={onClose} className="btn-ghost">cancel</button>}
                         <BusyButton
                             onClick={() => {
                                 try {
@@ -400,11 +446,12 @@ export default function HookModal({ inline = false, shell = false, onHookOverlay
                                         style, font, pos: position, y, size, entranceAnimation,
                                     }));
                                 } catch { /* ignore */ }
-                                onGenerate({
+                                const applied = form;
+                                void Promise.resolve(onGenerate({
                                     text, position, y: position === 'custom' ? y : undefined, size, style, font: effectiveFont,
                                     // Remotion data
                                     remotion: hookConfig,
-                                });
+                                })).then((ok) => { if (ok) setInitial(applied); });
                             }}
                             busy={isProcessing}
                             disabled={applyPending || !text.trim()}

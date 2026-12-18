@@ -179,7 +179,9 @@ export const ClipDraft: React.FC<Record<string, unknown>> = (props) => {
   return (
     <AbsoluteFill style={{ backgroundColor: "#000" }}>
       <VideoEffects config={effects}>
-        <AbsoluteFill style={{ overflow: "hidden" }}>
+        {/* isolate: the segment videos carry z-indexes (see Source) that must
+            stay below the captions and the hook. */}
+        <AbsoluteFill style={{ overflow: "hidden", isolation: "isolate" }}>
           {sourceUrl && segments.length > 0 && (
             <Framed src={sourceUrl} segments={segments} fps={fps} cuts={cuts} overrides={overrides}
               geometry={geometry || {}} duration={durationInFrames / fps} />

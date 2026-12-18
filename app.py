@@ -7340,7 +7340,7 @@ async def add_hook(req: HookRequest, request: Request):
             "duration_seconds": req.duration_seconds, "scale": font_scale,
         }
         if isinstance(hook_result, dict):   # frame fractions, for the checklist
-            clip_data['auto_hook'].update({k: hook_result[k] for k in ("y", "height") if k in hook_result})
+            clip_data['auto_hook'].update({k: hook_result[k] for k in ("y", "height", "max_width") if k in hook_result})
 
     # Update Persistence (Same logic as subtitles)
     # Update InMemory Jobs

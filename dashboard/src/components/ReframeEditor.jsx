@@ -190,7 +190,7 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
     const curValue = cur ? overrides[cur.index] : undefined;
     const curMode = modeOf(curValue);
     const dirty = !!data && (cutsChanged || JSON.stringify(cuts) !== JSON.stringify(data.saved_cuts ?? data.auto_cuts ?? data.scenes.slice(1).map((z) => z.start)) || JSON.stringify(overrides) !== JSON.stringify(Object.fromEntries(Object.entries(data.saved_overrides || {}).map(([k, v]) => [Number(k), v]))));
-    useWorkspaceDirty(shell && dirty);
+    useWorkspaceDirty(shell && dirty && !rendering);
 
     // ---- playback -------------------------------------------------------
     const seek = useCallback((tt) => {
@@ -405,7 +405,10 @@ export default function ReframeEditor({ jobId, clipIndex, clipTitle, onClose, on
                 body: JSON.stringify({ job_id: jobId, clip_index: clipIndex, crop_overrides: payload }),
             });
             if (onReframed) onReframed(clipIndex, res);
-            if (alive.current && inline) setCutsChanged(false);   // the workspace tab stays open
+            if (alive.current && inline) {   // the workspace tab stays open, on what was just saved
+                setCutsChanged(false);
+                setData((d) => ({ ...d, saved_cuts: cuts, saved_overrides: overrides }));
+            }
             else if (alive.current) onClose();
         } catch (e) {
             if (alive.current) setError(e?.message || 'The re-render failed.');

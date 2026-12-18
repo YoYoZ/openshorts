@@ -272,10 +272,13 @@ def _draw_pills(lines, font, emoji_font, font_size, box_fill, text_fill, output_
 
 
 def create_hook_image(text, target_width, output_image_path="hook_overlay.png", font_scale=1.0, style="pill",
-                      font=None):
+                      font=None, max_width=None):
     """
     Generates a hook overlay image using pixel-based wrapping.
-    target_width: The max width the box should occupy (e.g. 85% of video)
+    target_width: The max width the box should occupy (e.g. 85% of video);
+      the font size follows it
+    max_width: wrap narrower than that at the same font size (pixels), as far
+      as the longest word allows
     style: one of HOOK_STYLES (pill/classic/dark/yellow/red/outline/outline_yellow)
     """
     download_font_if_needed()
@@ -328,6 +331,10 @@ def create_hook_image(text, target_width, output_image_path="hook_overlay.png", 
     draw = ImageDraw.Draw(dummy_img)
 
     max_text_width = target_width - (2 * padding_x)
+    if max_width and max_width < target_width:
+        # 40: the shadow margin around the drawn box.
+        longest = max((_measure_width(draw, w, font, emoji_font) for w in text.split()), default=0)
+        max_text_width = min(max_text_width, max(max_width - 40 - 2 * padding_x, longest))
 
     # Handle manual newlines first
     paragraphs = text.split('\n')
@@ -480,12 +487,14 @@ def _auto_place(video_path, text, target_box_width, hook_filename, font_scale, s
         print("   ℹ️ Hook placement: no frames read, keeping the top spot.")
         return None
 
+    max_width = int(video_width * hook_placement.MAX_WIDTH)
     dims = {1.0: first_dims}
 
     def measure(rel):
         if rel not in dims:
             _, w, h = create_hook_image(text, target_box_width, hook_filename,
-                                        font_scale=font_scale * rel, style=style, font=font)
+                                        font_scale=font_scale * rel, style=style, font=font,
+                                        max_width=max_width)
             dims[rel] = (w, h)
         w, h = dims[rel]
         return w / video_width, h / video_height
@@ -498,7 +507,7 @@ def _auto_place(video_path, text, target_box_width, hook_filename, font_scale, s
         return None
     # The temp PNG holds the last size measured: render the chosen one again.
     _, w, h = create_hook_image(text, target_box_width, hook_filename,
-                                font_scale=font_scale * rel, style=style, font=font)
+                                font_scale=font_scale * rel, style=style, font=font, max_width=max_width)
     n_faces = sum(len(f) for f in frames)
     print(f"   🎯 Hook placement: y={y:.2f} scale={rel:g} face cover={cost:.2f} "
           f"({n_faces} faces in {len(frames)} frames, bands={bands})")
@@ -564,10 +573,13 @@ def add_hook_to_video(video_path, text, output_path, position="top", font_scale=
         f"temp_hook_{uuid.uuid4().hex[:8]}_{_truncate_bytes(stem, 80)}.png")
     
     try:
-        img_path, box_w, box_h = create_hook_image(text, target_box_width, hook_filename, font_scale=font_scale, style=style,
-                                                       font=font)
+        import hook_placement
+        auto = position == "auto" and y is None
+        img_path, box_w, box_h = create_hook_image(
+            text, target_box_width, hook_filename, font_scale=font_scale, style=style, font=font,
+            max_width=int(video_width * hook_placement.MAX_WIDTH) if auto else None)
         placed = None
-        if position == "auto":
+        if auto:
             placed = _auto_place(video_path, text, target_box_width, hook_filename, font_scale,
                                  style, font, video_width, video_height, duration,
                                  layout_ranges, has_captions, (box_w, box_h))
@@ -581,6 +593,8 @@ def add_hook_to_video(video_path, text, output_path, position="top", font_scale=
             overlay_y = custom_overlay_y(y, video_height, box_h)
         elif placed:
             overlay_y = placed["y_px"]
+        elif auto:
+            overlay_y = int(video_height * hook_placement.fallback_y(box_h / video_height))
         elif position == "center":
             overlay_y = (video_height - box_h) // 2
         elif position == "bottom":
@@ -632,9 +646,10 @@ def add_hook_to_video(video_path, text, output_path, position="top", font_scale=
         
         render_ops.run(ffmpeg_cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=1800)
         print(f"✅ Hook added to {output_path}")
-        if placed:
-            return {"position": "auto", "y": placed["y"], "scale": placed["scale"],
-                    "height": round(box_h / video_height, 3)}
+        if auto:
+            return {"position": "auto", "y": round(overlay_y / video_height, 3),
+                    "scale": placed["scale"] if placed else 1.0,
+                    "height": round(box_h / video_height, 3), "max_width": hook_placement.MAX_WIDTH}
         return True
 
     except subprocess.TimeoutExpired:

@@ -1386,8 +1386,9 @@ def auto_hook_clip(clip_path, clip, captions=None):
         def note(result):
             if isinstance(result, dict) and result.get("y") is not None:
                 config["y"] = result["y"]
-                if result.get("height") is not None:
-                    config["height"] = result["height"]
+                for key in ("height", "max_width"):
+                    if result.get(key) is not None:
+                        config[key] = result[key]
 
         if captions:
             vf, generation_id = captions

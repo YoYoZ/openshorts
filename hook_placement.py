@@ -27,8 +27,12 @@ synthetic faces; ``detect_faces`` is the only part that touches pixels.
 import threading
 
 # All heights are fractions of the frame height (0 = top edge).
-TOP_MARGIN = 0.06       # status bar / "Following | For you" tabs
-BOTTOM_UI = 0.80        # caption + username block of TikTok / Reels
+# The same areas the hook editor shades as "YouTube UI": a hard limit, the hook
+# would rather cover part of a face than sit under the platform's buttons.
+TOP_MARGIN = 0.15       # status bar, search / tabs
+BOTTOM_UI = 0.75        # title + channel block
+RIGHT_RAIL = 0.12       # like / comment / share column
+MAX_WIDTH = 1.0 - 2 * RIGHT_RAIL   # a centred box that clears the rail
 LEGACY_TOP = 0.20       # where position="top" has always drawn the hook
 
 # Caption bands, measured on burned prod clips (1080x1920, AUTO_CAPTION_STYLE:
@@ -139,6 +143,11 @@ def choose_y(box_w, box_h, frames, bands, preferred=LEGACY_TOP):
     # Report the face cost alone: the move penalty is a tie-breaker.
     y = best[0]
     return y, face_cost((x0, y, x0 + box_w, y + box_h), frames)
+
+
+def fallback_y(box_h):
+    """The old top spot, pulled up when a tall box would reach the bottom UI."""
+    return max(TOP_MARGIN, min(LEGACY_TOP, BOTTOM_UI - box_h))
 
 
 def best_scale(measure, frames, bands, scales=SHRINK_SCALES):

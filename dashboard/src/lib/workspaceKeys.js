@@ -1,5 +1,5 @@
 export const WORKSPACE_KEYS = [
-    { key: '1–7', action: 'switch tabs', detail: 'trim, framing, subtitles, hook, audio, check, clip', keys: { '1': 'trim', '2': 'frame', '3': 'subs', '4': 'hook', '5': 'audio', '6': 'check', '7': 'clip' } },
+    { key: '1–7', action: 'switch tabs', detail: 'clip, trim, framing, subtitles, hook, audio, check', keys: { '1': 'clip', '2': 'trim', '3': 'frame', '4': 'subs', '5': 'hook', '6': 'audio', '7': 'check' } },
     { key: 'space / j / k / l', action: 'transport', detail: 'play/pause / back / play/pause / forward', keys: { ' ': 'play', j: 'back', k: 'play', l: 'fwd' } },
     { key: 'alt + ← / →', action: 'previous / next clip', keys: { ArrowLeft: -1, ArrowRight: 1 } },
     { key: '← / →', action: 'previous / next clip', detail: 'clip and check tabs', keys: { ArrowLeft: -1, ArrowRight: 1 } },

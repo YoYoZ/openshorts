@@ -7,6 +7,7 @@ import { alignEditedWords } from '../lib/alignWords';
 import { useWorkspace, useWorkspaceDirty, useWorkspaceTimelineDock } from '../lib/workspace';
 import { renderCaptionFrames } from '../lib/captionFrames';
 import { groupCaptionsIntoBlocks } from '../remotion/lib/captions';
+import { captionConfig, CAPTION_MAX_DURATION, EFFECT_TO_ANIMATION, lineBudget } from '../lib/captionConfig';
 import BusyButton from './BusyButton';
 // The Remotion player is the heaviest part of the bundle: load it when this
 // editor first opens, not with the app.
@@ -60,7 +61,6 @@ const ANIMATION_OPTIONS = [
 // plays is what the clip gets. 'karaoke' in the preview is a box behind the
 // active word, which is the 'highlight' effect.
 const ANIMATION_TO_EFFECT = { pop: 'pop', 'word-highlight': 'glow', karaoke: 'highlight', none: 'none' };
-const EFFECT_TO_ANIMATION = { pop: 'pop', glow: 'word-highlight', highlight: 'karaoke', box: 'karaoke', none: 'none' };
 
 // Font size in the units /api/subtitle takes. M is what every clip ships
 // with (subtitles.AUTO_CAPTION_STYLE font_size 44), so opening the modal and
@@ -106,17 +106,6 @@ function SubtitleTimeline({ blocks, duration, selectedLine, onSelect }) {
     </div>;
 }
 
-// Characters per line at size M, per font: Anton is condensed, Montserrat
-// wide. Bigger text gets proportionally fewer, so a line still fits the 9:16
-// frame instead of wrapping into a wall of text.
-const LINE_CHARS = { Anton: 16, 'Montserrat ExtraBold': 9, Impact: 16 };
-const lineBudget = (fontName, fontSize, oneWord) =>
-    oneWord ? 1 : Math.max(6, Math.round((LINE_CHARS[fontName] || 14) * 44 / fontSize));
-
-// libass sizes text against PlayResY 288 (subtitles.generate_ass): one unit
-// there is ~3.85 CSS px in the 1080x1920 preview, measured on burned frames.
-const PREVIEW_PX_PER_UNIT = 3.85;
-
 const POSITION_OPTIONS = [
     { value: 'top', label: 'top' },
     { value: 'middle', label: 'middle' },
@@ -148,17 +137,8 @@ const CAPTION_PRESETS = [
     { id: 'classic', label: 'Classic',    style: 'classic', effect: 'none', highlightColor: '#FFD700', baseOpacity: 1.0,  uppercase: false, fontName: 'Verdana', borderWidth: 2 },
 ];
 
-// Mirrors subtitles._luminance (Rec. 601).
-const luminance = (hex) => {
-    const m = /^#?([0-9a-fA-F]{6})$/.exec(hex || '');
-    if (!m) return 1;
-    const [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16));
-    return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-};
-
-
 export default function SubtitleModal({ inline = false, shell = false, isOpen, onClose, onGenerate, onApplyAll, onRemove, isProcessing, applyPending = false, videoUrl, jobId, clipIndex, existingHook, bulkCount = 0, bulkProgress }) {
-    const { setPart } = useClipDraft();
+    const { setPart, releasePart } = useClipDraft();
     const workspace = useWorkspace();
     const timelineDock = useWorkspaceTimelineDock();
     // Opens on the look the clip already has (the Default preset), so
@@ -241,8 +221,7 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
     };
 
     const maxChars = lineBudget(fontName, fontSize, oneWord);
-    // Same block duration as the auto captions (AUTO_CAPTION_STYLE).
-    const maxDuration = 1.4;
+    const maxDuration = CAPTION_MAX_DURATION;
 
     // Remotion preview state
     const [captions, setCaptions] = useState([]);
@@ -264,6 +243,9 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
     // saved on open used to bring an old cut's words back after a re-cut.
     const draftFp = useRef(null);
     const baseline = useRef(null);
+    // What the editor opened on, a restored draft included: leaving asks only
+    // about edits made since then (the draft itself is kept either way).
+    const [opened, setOpened] = useState(null);
     const currentStyle = () => ({
         position, font_size: fontSize, font_name: fontName, font_color: fontColor,
         highlight_color: highlightColor, border_color: borderColor, border_width: borderWidth,
@@ -278,6 +260,7 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
         if (!isOpen || !jobId || clipIndex === undefined) { hydrated.current = false; return; }
         hydrated.current = false;
         baseline.current = null;
+        setOpened(null);
 
         setCaptionsLoading(true);
         // The clip's transcript, and the default look from Settings, together.
@@ -329,6 +312,7 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
     useEffect(() => {
         if (!isOpen || !hydrated.current) return;
         const snap = JSON.stringify({ text: editableText, style: currentStyle() });
+        setOpened((v) => v ?? snap);
         if (baseline.current === null) { baseline.current = snap; return; }
         try {
             if (snap === baseline.current) localStorage.removeItem(draftKey);
@@ -337,7 +321,7 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isOpen, editableText, captions, position, fontSize, fontName, fontColor, highlightColor,
         borderColor, borderWidth, bgColor, bgOpacity, style, effect, baseOpacity, uppercase,
-        reveal, shadow, oneWord]);
+        reveal, shadow, oneWord, bold, italic, letterSpacing]);
 
     // When the user edits text, keep every untouched word on its own timestamp
     // and re-time only what changed (see lib/alignWords).
@@ -377,8 +361,15 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
         setCaptions(alignEditedWords(originalCaptions, newText));
     };
 
-    const applyThisClip = async (styleOptions) => {
+    // Applied: what is on screen is the saved state now. Edits made while the
+    // render ran still differ from it, and stay unsaved.
+    const markSaved = (snapshot) => {
+        baseline.current = snapshot;
+        setOpened(snapshot);
         clearDraft();
+    };
+    const applyThisClip = async (styleOptions) => {
+        const applied = currentSnapshot;
         let captionFramesUploaded = false;
         let captionFrameFingerprint = null;
         if (useRemotionPreview && captions.length && jobId && clipIndex !== undefined) {
@@ -411,43 +402,16 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
                 setFrameProgress(null);
             }
         }
-        onGenerate({ ...styleOptions, captionFramesUploaded, captionFrameFingerprint });
+        if (await onGenerate({ ...styleOptions, captionFramesUploaded, captionFrameFingerprint })) markSaved(applied);
     };
 
     // Build subtitle config for Remotion
-    const subtitleConfig = {
-        captions,
-        position,
-        maxChars,
-        maxDurationMs: maxDuration * 1000,
-        style: {
-            fontFamily: fontName,
-            fontSize: Math.round(fontSize * 0.85 * PREVIEW_PX_PER_UNIT),
-            fontColor,
-            highlightColor,
-            borderColor,
-            borderWidth: borderWidth * 1.5,
-            bgColor,
-            bgOpacity,
-            animation,
-            // Karaoke look reflected live in the playable preview.
-            baseOpacity: style === 'karaoke' ? baseOpacity : 1,
-            uppercase: style === 'karaoke' ? uppercase : false,
-            reveal: style === 'karaoke' && reveal,
-            shadow: style === 'karaoke' ? shadow : 0,
-            // Text on the active-word box: black on a light box, as burned.
-            highlightTextColor: luminance(highlightColor) > 0.6 ? '#000000' : fontColor,
-            bold,
-            italic,
-            // One libass spacing unit is 2.8 px of a 1080-wide frame (measured);
-            // the preview composition is drawn at 3.85 px per 6.67 output px.
-            letterSpacing: letterSpacing * 2.8125 * (PREVIEW_PX_PER_UNIT / (1920 / 288)),
-        },
-    };
+    const subtitleConfig = captionConfig(captions, currentStyle(), animation);
     const currentSnapshot = JSON.stringify({ text: editableText, style: currentStyle() });
     const dirty = hydrated.current && baseline.current !== null && currentSnapshot !== baseline.current;
-    useWorkspaceDirty(shell && dirty);
-    useEffect(() => { if (inline || (shell && isOpen)) setPart('subtitles', subtitleConfig); }, [inline, shell, isOpen, setPart, captions, position, maxChars, maxDuration, fontName, fontSize, fontColor, highlightColor, borderColor, borderWidth, bgColor, bgOpacity, animation, style, baseOpacity, uppercase, reveal, shadow, bold, italic, letterSpacing]);
+    useWorkspaceDirty(shell && isOpen && dirty && opened !== null && currentSnapshot !== opened && !applyPending && !frameProgress);
+    useEffect(() => ((inline || shell) && isOpen ? () => releasePart('subtitles') : undefined), [inline, shell, isOpen, releasePart]);
+    useEffect(() => { if ((inline || shell) && isOpen && hydrated.current) setPart('subtitles', subtitleConfig); }, [inline, shell, isOpen, setPart, captions, position, maxChars, maxDuration, fontName, fontSize, fontColor, highlightColor, borderColor, borderWidth, bgColor, bgOpacity, animation, style, baseOpacity, uppercase, reveal, shadow, bold, italic, letterSpacing]);
     if (!isOpen) return null;
 
     // Fallback: static CSS preview (same as original)
@@ -758,7 +722,7 @@ export default function SubtitleModal({ inline = false, shell = false, isOpen, o
                                     {frameProgress && <p className="readout normal-case">preparing exact captions… {frameProgress.done}/{frameProgress.total || '…'}</p>}
                                     {onApplyAll && bulkCount > 1 && (
                                         <BusyButton
-                                            onClick={() => onApplyAll({ ...styleOptions, captions: null })}
+                                            onClick={() => { const applied = currentSnapshot; void onApplyAll({ ...styleOptions, captions: null }).then(() => { if (!textEdited) markSaved(applied); }); }}
                                             busy={!!bulkRunning}
                                             progress={bulkRunning && bulkProgress?.total ? bulkProgress.current / bulkProgress.total : undefined}
                                             busyLabel={`applying to clip ${bulkProgress?.current || 0} of ${bulkProgress?.total || bulkCount}…`}

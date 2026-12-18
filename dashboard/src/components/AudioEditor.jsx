@@ -179,7 +179,7 @@ export default function AudioEditor({ jobId, clipIndex, onApplied, shell = false
     const declipPlugin = useMemo(() => (effects?.plugins || []).find((p) => /de-?clip/i.test(p.name)), [effects]);
     const saved = JSON.stringify(info?.chain || []);
     const dirty = JSON.stringify(chain) !== saved;
-    useWorkspaceDirty(shell && dirty);
+    useWorkspaceDirty(shell && dirty && !rendering);
     const previewStale = preview && preview.chainKey !== JSON.stringify(chain);
 
     // A/B: the video always plays; in "processed" its sound is muted and the

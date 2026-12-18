@@ -125,7 +125,8 @@ const HookBox: React.FC<HookBoxProps> = ({ config, displayFrames }) => {
     });
   }
 
-  const positionStyle = config.position === "custom"
+  // "auto" with a y is where the server placed it (hook_placement.py).
+  const positionStyle = config.position === "custom" || (config.position === "auto" && typeof config.y === "number")
     ? { top: `${Math.max(0, Math.min(1, config.y ?? 0.3)) * 100}%`, bottom: "auto" }
     : POSITION_STYLE[config.position] ?? POSITION_STYLE.top;
   const look = HOOK_LOOKS[config.style ?? "pill"] ?? HOOK_LOOKS.pill;
@@ -154,7 +155,7 @@ const HookBox: React.FC<HookBoxProps> = ({ config, displayFrames }) => {
           style={{
             opacity: animOpacity,
             transform: `scale(${animScale}) translateY(${animTranslateY}px)`,
-            maxWidth: "90%",
+            maxWidth: `${(config.maxWidth ?? 0.9) * 100}%`,
             textAlign: "center",
             lineHeight: 1.62,
           }}
@@ -196,7 +197,7 @@ const HookBox: React.FC<HookBoxProps> = ({ config, displayFrames }) => {
         style={{
           opacity: animOpacity,
           transform: `scale(${animScale}) translateY(${animTranslateY}px)`,
-          maxWidth: "90%",
+          maxWidth: `${(config.maxWidth ?? 0.9) * 100}%`,
           backgroundColor: look.box ?? "transparent",
           borderRadius: Math.round(fontSize * 0.35),
           // Same ratios as hooks.py, so the preview box matches the burned one.
